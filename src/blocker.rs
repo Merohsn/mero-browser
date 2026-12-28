@@ -5,22 +5,37 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const PACK: &[u8] = include_bytes!("../assets/blocker.zip");
+/// The small package that ships inside the program: the same manifest, no rule set, and a spread sample of the
+/// hosts, so blocking works from the first minute even with no network. 26 KB instead of 1.7 MB.
+const PACK: &[u8] = include_bytes!("../assets/blocker-min.zip");
+/// The full package, fetched once from this repository and kept in the data folder. Checked against this digest
+/// before it is used, so a tampered or half-finished download is never unpacked.
+const FULL_URL: &str = "https://raw.githubusercontent.com/Merohsn/mero-browser/main/assets/blocker.zip";
+const FULL_SHA: &str = "50486f20093f5094995bca4852447f58117bae676a2164665e2f7adca8b31050";
 /// Follows from the `key` in the package's manifest.
 pub const ID: &str = "kmdkaccepiamihbeachklbeneiiehebj";
 
 static HOME: OnceLock<PathBuf> = OnceLock::new();
 
+/// A digest as text, to compare packages.
+fn digest(b: &[u8]) -> String {
+    crate::google::sha256(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
 /// Unpack the package next to the other data. `true`: its content is new, so the engine has to load it again.
+/// The full package is not part of the program: it is fetched once in the background and used from the next start.
 pub fn prepare(dir: &Path) -> Option<bool> {
     let (home, new) = (dir.join("pemblokir"), dir.join("pemblokir.baru"));
-    let stamp = format!("{:08x}", PACK.iter().fold(0x811c_9dc5u32, |h, b| (h ^ *b as u32).wrapping_mul(0x0100_0193)));
-    let fresh = std::fs::read_to_string(home.join("cap")).ok().as_deref() != Some(&stamp);
+    let full = dir.join("pemblokir-paket.zip");
+    // The full package when it is here and intact, otherwise the small one that travels with the program.
+    let pack: Vec<u8> = std::fs::read(&full).ok().filter(|b| digest(b) == FULL_SHA).unwrap_or_else(|| PACK.to_vec());
+    let stamp = digest(&pack);
+    let fresh = std::fs::read_to_string(home.join("cap")).ok().as_deref() != Some(stamp.as_str());
     if fresh {
         let _ = std::fs::remove_dir_all(&new);
         std::fs::create_dir_all(&new).ok()?;
         let zip = new.join("paket.zip");
-        std::fs::write(&zip, PACK).ok()?;
+        std::fs::write(&zip, &pack).ok()?;
         let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\tar.exe");
         let run = std::process::Command::new(tar).arg("-xf").arg(&zip).arg("-C").arg(&new).creation_flags(0x0800_0000).status().ok()?;
         std::fs::remove_file(&zip).ok()?;
@@ -34,6 +49,16 @@ pub fn prepare(dir: &Path) -> Option<bool> {
         std::fs::rename(&new, &home).ok()?;
     }
     let _ = HOME.set(home);
+    // Still on the small package: fetch the full one. It is used from the next start, so nothing waits for it.
+    if stamp != FULL_SHA && !full.exists() {
+        std::thread::spawn(move || {
+            if let Ok(bytes) = crate::google::http("GET", FULL_URL, "", &[]) {
+                if digest(&bytes) == FULL_SHA {
+                    let _ = std::fs::write(&full, bytes);
+                }
+            }
+        });
+    }
     Some(fresh)
 }
 
@@ -152,7 +177,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("madify-blocker-{}", std::process::id()));
         assert_eq!(prepare(&dir), Some(true));
         assert_eq!(prepare(&dir), Some(false));
-        assert!(is_ad_page("https://x.doubleclick.net/a", "https://news.com/", false));
+        // The package that travels with the program is a sample of the full one, so the test asks the package
+        // itself which hosts it holds rather than naming one.
+        let list = std::fs::read_to_string(dir.join("pemblokir").join("hosts.txt")).unwrap_or_default();
+        let host = list.lines().next().unwrap_or_default().to_string();
+        assert!(!host.is_empty());
+        assert!(is_ad_page(&format!("https://x.{host}/a"), "https://news.com/", false));
         assert!(!is_ad_page("https://news.com/", "https://www.news.com/", false));
         assert!(!is_ad_page("https://github.com/", "https://news.com/", false));
         let _ = std::fs::remove_dir_all(&dir);
