@@ -58,6 +58,17 @@ impl Image {
     }
 }
 
+/// The product mark: his artwork at the sizes where the drawing reads, the M alone below that.
+fn logo_image(size: i32) -> Option<&'static Image> {
+    use std::sync::OnceLock;
+    static FULL: OnceLock<Option<Image>> = OnceLock::new();
+    static MARK: OnceLock<Option<Image>> = OnceLock::new();
+    let full = FULL.get_or_init(|| Image::from_bytes(include_bytes!("../assets/logo.png")));
+    let mark = MARK.get_or_init(|| Image::from_bytes(include_bytes!("../assets/logo-m.png")));
+    // Under 40 px the globe and the arrow turn to mush; the M alone still reads.
+    if size < 40 { mark.as_ref().or(full.as_ref()) } else { full.as_ref().or(mark.as_ref()) }
+}
+
 /// Only for small icons: the visible part is almost entirely dark.
 fn black(b: *mut GpBitmap) -> bool {
     let (mut w, mut h) = (0, 0);
@@ -436,19 +447,8 @@ impl Canvas {
 
     /// The placeholder mark: a plain letter M on a rounded tile. Replaced by the owner's own artwork when it arrives.
     pub fn logo(&self, x: i32, y: i32, size: i32) {
-        let r = rect(x, y, size, size);
-        self.round2(&r, (size as f32 * 0.22) as i32, 0xff3a7bff, 0xff1540c4);
-        // The M as one stroke: up the left, down to the middle, up the right, down the right stem.
-        let k = size as f32 / 100.0;
-        let pts = [(28.0, 74.0), (28.0, 30.0), (50.0, 60.0), (72.0, 30.0), (72.0, 74.0)];
-        let p: Vec<PointF> = pts.iter().map(|c| PointF { X: x as f32 + c.0 * k, Y: y as f32 + c.1 * k }).collect();
-        unsafe {
-            let mut pen = null_mut();
-            GdipCreatePen1(0xffff_ffff, 9.0 * k, UnitPixel, &mut pen);
-            GdipSetPenStartCap(pen, LineCapRound);
-            GdipSetPenEndCap(pen, LineCapRound);
-            GdipDrawLines(self.g, pen, p.as_ptr(), p.len() as i32);
-            GdipDeletePen(pen);
+        if let Some(img) = logo_image(size) {
+            self.image(img, &rect(x, y, size, size));
         }
     }
 
