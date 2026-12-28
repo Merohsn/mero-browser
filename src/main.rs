@@ -456,6 +456,15 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         app::WM_SYNC => dispatch(Ev::SyncDone),
         app::WM_UPDATE => dispatch(Ev::Update),
         WM_KEYDOWN => dispatch(Ev::Key(wp.0 as u16)),
+        WM_CHAR => {
+            // A letter typed with the page in front and no box holding the keyboard goes to the address box, as it
+            // does in every other browser. The box itself gets its own WM_CHAR and never comes through here.
+            let c = wp.0 as u32;
+            if (0x20..0xd800).contains(&c) && c != 0x7f {
+                dispatch(Ev::TypeChar(c));
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let dc = BeginPaint(hwnd, &mut ps);

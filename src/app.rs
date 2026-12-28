@@ -272,6 +272,8 @@ pub enum Ev {
     FieldsFile(PathBuf),
     /// The password typed for a vault, export or import.
     PassPhrase(String),
+    /// A character typed while the page, not a box, had the keyboard.
+    TypeChar(u32),
     Ext(ExtEv),
     ExtMsg,
     /// A `.crx` package was caught among the downloads: install it as an extension.
@@ -1228,8 +1230,19 @@ impl App {
     }
 
     fn focus_url(&mut self) {
+        // In full screen the toolbar is hidden with the address box inside it, and a hidden box cannot take the
+        // keyboard: bring the bar back first, then focus it.
+        if self.full() && !self.peek {
+            self.peek = true;
+            self.sync();
+        }
         unsafe {
             let _ = SetFocus(Some(self.edit));
+            if GetFocus() != self.edit {
+                // A box that is not showing cannot take the keyboard; show it and try once more.
+                let _ = ShowWindow(self.edit, SW_SHOW);
+                let _ = SetFocus(Some(self.edit));
+            }
             SendMessageW(self.edit, 0x00B1 /* EM_SETSEL */, Some(WPARAM(0)), Some(LPARAM(-1)));
         }
     }
@@ -2323,6 +2336,15 @@ impl App {
                     _ => tr("Isian formulir tidak bisa dibaca dari profil ini.").into(),
                 };
                 self.modals.push(Modal::Msg(m));
+            }
+            Ev::TypeChar(c) => {
+                // On the start page the big search box is drawn, not typed into: the typing belongs in the address
+                // box. Without this a letter typed there went nowhere at all.
+                if self.intro.is_none() && self.cur().page == Page::Home && unsafe { GetFocus() } != self.edit {
+                    self.focus_url();
+                    let _ = unsafe { SendMessageW(self.edit, 0x0102 /* WM_CHAR */, Some(WPARAM(c as usize)), Some(LPARAM(1))) };
+                    paint = false;
+                }
             }
             Ev::PassPhrase(text) => {
                 let Some((path, export)) = self.phrase.take() else { return };
