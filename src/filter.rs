@@ -52,6 +52,55 @@ pub fn ready() -> bool {
     ENGINE.with(|e| e.borrow().is_some())
 }
 
+/// One CSS rule that hides everything these selectors name. None when there is nothing to hide.
+fn css_of(sels: &[String]) -> Option<String> {
+    if sels.is_empty() {
+        return None;
+    }
+    // A page can name thousands of classes; past a few thousand the rule stops being worth its size.
+    let mut css = sels.iter().take(4000).cloned().collect::<Vec<_>>().join(",");
+    css.push_str("{display:none!important}");
+    Some(css)
+}
+
+/// The rule that hides this page's ads, from the rules written for its site.
+pub fn site_css(page: &str) -> Option<String> {
+    let sels = ENGINE.with(|slot| -> Option<Vec<String>> {
+        let slot = slot.borrow();
+        let engine = slot.as_ref()?;
+        let res = engine.url_cosmetic_resources(page);
+        Some(res.hide_selectors.into_iter().collect())
+    });
+    css_of(&sels?)
+}
+
+/// The rule for the class names and ids a page reported, from the rules that are not tied to one site.
+pub fn generic_css(page: &str, msg: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(msg).ok()?;
+    let list = v.get("__mero_ad")?;
+    let names = |k: &str| -> Vec<String> {
+        list.get(k)
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).take(600).collect())
+            .unwrap_or_default()
+    };
+    let (classes, ids) = (names("c"), names("i"));
+    if classes.is_empty() && ids.is_empty() {
+        return None;
+    }
+    let sels = ENGINE.with(|slot| -> Option<Vec<String>> {
+        let slot = slot.borrow();
+        let engine = slot.as_ref()?;
+        let res = engine.url_cosmetic_resources(page);
+        // The page asked for no generic hiding at all.
+        if res.generichide {
+            return None;
+        }
+        Some(engine.hidden_class_id_selectors(classes.iter(), ids.iter(), &res.exceptions))
+    });
+    css_of(&sels?)
+}
+
 /// The sites the filter leaves alone. It is read for every request, so a change shows after a reload.
 pub fn set_off(list: &[String]) {
     crate::engine::HOST_OFF.with(|o| {
@@ -158,6 +207,15 @@ pub fn blocked(url: &str, page: &str, kind: &str, method: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A message that is not ours, and one that names nothing, hide nothing; the rule itself is built as expected.
+    #[test]
+    fn kosmetik() {
+        assert_eq!(css_of(&[]), None);
+        assert_eq!(css_of(&[".ad".into(), "#banner".into()]).unwrap(), ".ad,#banner{display:none!important}");
+        assert!(generic_css("https://news.example.com/", "nonsense").is_none());
+        assert!(generic_css("https://news.example.com/", "{\"__mero_ad\":{\"c\":[],\"i\":[]}}").is_none());
+    }
 
     /// The engine compiles from the lists that travel with the program and answers the obvious cases. This is also
     /// where the per-request cost is measured: the log line says what one check costs on the build machine.

@@ -1012,6 +1012,9 @@ impl View {
                             }
                         } else if msg.len() < 1_000_000 && msg.contains("\"__madify_tr\"") {
                             post(Ev::TrReq(id, msg));
+                        } else if msg.len() < 200_000 && msg.contains("\"__mero_ad\"") {
+                            // The class names and ids the page uses, for the rules that are not tied to one site.
+                            post(Ev::Cosmetic(id, msg));
                         } else if msg.len() < 200 && msg.contains("\"__mero_fill\"") {
                             // The page answered whether it had a sign-in form to put the login into.
                             post(Ev::KdbxFilled(id, msg.contains("true")));
@@ -1214,6 +1217,14 @@ impl View {
         darken(&self.web, NIGHT.get() && self.unlit.borrow().is_empty());
         judge(&self.web, &self.unlit);
     }
+    /// Hides the ad elements the filter names on this page. With `watch`, the page also reports the class names and
+    /// ids it uses, so the rules that are not tied to one site can hide what the page adds later.
+    pub fn cosmetic(&self, css: &str, watch: bool) {
+        let js = cosmetic_js(css, watch);
+        let done = ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = unsafe { self.web.ExecuteScript(&HSTRING::from(js), &done) };
+    }
+
     /// Destination folder for downloads. When the folder no longer exists, fall back to the usual one.
     pub fn download_dir(&self, dir: &str) {
         let dir = crate::media::target_dir(dir);
@@ -1833,6 +1844,38 @@ P.getNotifications=async function getNotifications(f){const all=await list.apply
 
 /// The engine does not say how a new tab was asked for. This tells it before the click ends: the middle button, or Ctrl
 /// with the left one, opens a link in the background; with Shift the new tab comes to the front, as in Chrome.
+/// The style rule, plus a watcher that reports the class names and ids a page uses once, in batches. A page with
+/// a million nodes is not walked twice: the first pass and then 250 ms after any change is enough.
+fn cosmetic_js(css: &str, watch: bool) -> String {
+    let css = serde_json::to_string(css).unwrap_or_else(|_| "\"\"".into());
+    let js = COSMETIC_JS.replace("{CSS}", &css).replace("{WATCH}", if watch { WATCHER_JS } else { "" });
+    js
+}
+
+/// A constructed stylesheet is not subject to the page's style rules, so it works where a style element is refused;
+/// the element is the fallback for pages that do not have them.
+const COSMETIC_JS: &str = r#"(()=>{const d=document;if(!d.documentElement)return;const css={CSS};let done=false;
+try{if('adoptedStyleSheets' in d){if(!window.__mero_ad_sheet){window.__mero_ad_sheet=new CSSStyleSheet();window.__mero_ad_txt='';}
+window.__mero_ad_txt+=css;window.__mero_ad_sheet.replaceSync(window.__mero_ad_txt);
+if(!d.adoptedStyleSheets.includes(window.__mero_ad_sheet))d.adoptedStyleSheets=[...d.adoptedStyleSheets,window.__mero_ad_sheet];
+done=true;}}catch(e){}
+if(!done){const k='__mero_ad_css';let s=d.getElementById(k);
+if(!s){s=d.createElement('style');s.id=k;(d.head||d.documentElement).appendChild(s);}
+s.textContent+=css;}
+{WATCH}})()"#;
+
+/// Reports what the page uses, so the rules that are not tied to one site can hide what it shows, and what it adds later.
+const WATCHER_JS: &str = r#"if(!window.__mero_ad_watch){window.__mero_ad_watch=1;const sent=new Set();let timer=0;
+const scan=()=>{const cs=new Set(),is=new Set();
+for(const el of document.querySelectorAll('[class],[id]')){const c=el.getAttribute('class');
+if(c){for(const t of c.split(/\s+/)){if(t&&!sent.has(t)&&cs.size<600)cs.add(t);}}
+const i=el.getAttribute('id');if(i&&!sent.has(i)&&is.size<600)is.add(i);}
+if(cs.size||is.size){for(const t of cs)sent.add(t);for(const t of is)sent.add(t);
+try{chrome.webview.postMessage({__mero_ad:{c:[...cs],i:[...is]}})}catch(e){}}};
+const later=()=>{if(!timer)timer=setTimeout(()=>{timer=0;scan()},250)};
+scan();
+try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','id']})}catch(e){}}"#;
+
 const BEHIND_JS: &str = r#"(()=>{const w=window.chrome&&chrome.webview;if(!w)return;const send=w.postMessage.bind(w);let was=0;
 addEventListener('mousedown',e=>{if(!e.isTrusted)return;
 const b=+(!e.shiftKey&&(e.button===1||e.button===0&&e.ctrlKey));if(b||was)send({__madify_back:b});was=b},true)})()"#;

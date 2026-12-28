@@ -169,6 +169,8 @@ pub enum Ev {
     Mute(u64),
     /// Turn the host filter off for this tab's site, or back on.
     HostSite(u64),
+    /// The class names and ids a page reported, so the rules that are not tied to one site can hide what it shows.
+    Cosmetic(u64, String),
     Pin(u64),
     Group(u64, u8),
     GroupMenu(u64),
@@ -1938,6 +1940,13 @@ impl App {
                         self.visit(i);
                         if let Some(v) = self.tabs[i].view.as_ref().filter(|_| self.tabs[i].url.starts_with("http")) {
                             v.ask_readable(id);
+                            // Cosmetic hiding, from the rules written for this site; the page then reports the class
+                            // names and ids it uses, and the generic rules follow.
+                            let url = self.tabs[i].url.clone();
+                            if crate::filter::on() && !crate::store::on_site(&self.set.host_off, &url) {
+                                let css = crate::filter::site_css(&url).unwrap_or_default();
+                                v.cosmetic(&css, true);
+                            }
                         }
                     }
                 }
@@ -2177,6 +2186,18 @@ impl App {
                         // The page in front of the user is loaded again, so the change is visible straight away.
                         if let Some(v) = &self.tabs[i].view {
                             v.reload();
+                        }
+                    }
+                }
+            }
+            Ev::Cosmetic(id, msg) => {
+                if let Some(i) = self.index(id) {
+                    let url = self.tabs[i].url.clone();
+                    if crate::filter::on() && !crate::store::on_site(&self.set.host_off, &url) {
+                        if let Some(css) = crate::filter::generic_css(&url, &msg) {
+                            if let Some(v) = &self.tabs[i].view {
+                                v.cosmetic(&css, false);
+                            }
                         }
                     }
                 }
