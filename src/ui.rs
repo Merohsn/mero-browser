@@ -1292,7 +1292,14 @@ impl App {
         c.round2(&inset(&b, -line), s(28) + line, op(ga), op(gb));
         c.round(&b, s(28), if plain { op(k.field) } else { 0xff241c2a });
         c.logo(b.left + s(17), b.top + s(14), s(27));
-        c.text(tr("Cari di web atau ketik alamat"), &rect(b.left + s(58), b.top, bw - s(120), s(56)), &self.fonts.bold, lerp(if plain { k.dim } else { 0xb9b1c8 }, ink, v), LEFT);
+        // What is typed belongs in the box that was clicked, not only in the address box above it.
+        let typed = self.edit_text();
+        let (label, col) = if typed.is_empty() {
+            (tr("Cari di web atau ketik alamat").to_string(), lerp(if plain { k.dim } else { 0xb9b1c8 }, ink, v))
+        } else {
+            (typed, ink)
+        };
+        c.text(&label, &rect(b.left + s(58), b.top, bw - s(120), s(56)), &self.fonts.bold, col, LEFT);
         let go = rect(b.right - s(48), b.top + s(8), s(40), s(40));
         c.text("\u{E721}", &go, &self.fonts.icon, ink, CENTER);
         self.hits.push((b, Hit::Omni));
