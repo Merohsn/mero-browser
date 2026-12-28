@@ -931,7 +931,7 @@ impl View {
                     let url = read(|p| req.Uri(p));
                     let page = w.as_ref().map(|w| read(|p| w.Source(p))).unwrap_or_default();
                     let script = ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT;
-                    if crate::filter::on() && !HOST_OFF.borrow().iter().any(|s| crate::store::on_site(std::slice::from_ref(s), &page)) {
+                    if crate::filter::on() && !HOST_OFF.with(|o| o.borrow().iter().any(|s| crate::store::on_site(std::slice::from_ref(s), &page))) {
                         let method = read(|p| req.Method(p));
                         if crate::filter::blocked(&url, &page, kind_of(ctx), &method) {
                             let r = env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?;
@@ -2038,31 +2038,20 @@ pub fn memory_report(env: Option<&Env>) -> Vec<(String, u64)> {
     out
 }
 
-/// The filter engine's name for a request kind.
+/// The filter engine's name for a request kind. The numbers are the values of the WebView2 enum, which are fixed
+/// by its interface definition; naming them by number keeps this working whatever the binding calls each one.
 fn kind_of(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
-    let is = |k| ctx == k;
-    if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) {
-        "document"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET) {
-        "stylesheet"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE) {
-        "image"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA) {
-        "media"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT) {
-        "font"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT) {
-        "script"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST) || is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH) {
-        "xmlhttprequest"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SUBDOCUMENT) {
-        "subdocument"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET) {
-        "websocket"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING) {
-        "ping"
-    } else {
-        "other"
+    match ctx.0 {
+        0 => "document",
+        1 => "stylesheet",
+        2 => "image",
+        3 => "media",
+        4 => "font",
+        5 => "script",
+        6 | 7 => "xmlhttprequest",
+        8 => "subdocument",
+        11 => "websocket",
+        14 => "ping",
+        _ => "other",
     }
 }
-

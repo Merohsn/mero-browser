@@ -785,7 +785,7 @@ impl App {
         if set.host_filter {
             crate::filter::prepare(&dir);
         }
-        engine::HOST_OFF.borrow_mut().extend(set.host_off.iter().cloned());
+        engine::HOST_OFF.with(|o| o.borrow_mut().extend(set.host_off.iter().cloned()));
         let home = dir.clone();
         let blocker = Some(std::thread::spawn(move || crate::blocker::prepare(&home)));
         engine::STILL.set(set.no_autoplay);
