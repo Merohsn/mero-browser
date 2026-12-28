@@ -16,7 +16,7 @@ $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$HOME\.cargo" }
 # vcruntime140.dll is linked in because a clean Windows does not have it. The rest (ucrt) comes with Windows 10.
 $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/NODEFAULTLIB:libucrt.lib -C link-arg=/DEFAULTLIB:ucrt.lib --remap-path-prefix=$cargoHome=cargo --remap-path-prefix=$PSScriptRoot=mero"
 New-Item -ItemType Directory -Force dist | Out-Null
-if ($Test) { Invoke-Cargo test -p merobrowser }
+if ($Test) { Invoke-Cargo test -p merobrowser -- --nocapture }
 Invoke-Cargo build --release -p merobrowser
 Copy-Item "$target\release\merobrowser.exe" dist\MeroBrowser.exe -Force
 # The installer embeds dist\MeroBrowser.exe, so it is built second.
