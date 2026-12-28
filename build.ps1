@@ -18,7 +18,12 @@ $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/NODEFAULTLIB:libucr
 New-Item -ItemType Directory -Force dist | Out-Null
 # A passing test hides its output, and the filter test prints the numbers we measure.
 $env:RUST_TEST_NOCAPTURE = "1"
-if ($Test) { Invoke-Cargo test -p merobrowser }
+if ($Test) {
+    Invoke-Cargo test -p merobrowser
+    # The filter's cost is only meaningful in a release build: in a debug build this crate is far slower, so the
+    # same test is run again, optimised, and its numbers go into the log.
+    Invoke-Cargo test --release -p merobrowser penyaring
+}
 Invoke-Cargo build --release -p merobrowser
 Copy-Item "$target\release\merobrowser.exe" dist\MeroBrowser.exe -Force
 # The installer embeds dist\MeroBrowser.exe, so it is built second.

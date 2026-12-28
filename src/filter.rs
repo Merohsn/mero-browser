@@ -178,13 +178,22 @@ mod tests {
         assert!(check("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", "script"), "a known ad script is blocked");
         assert!(!check("https://news.example.com/style.css", "stylesheet"), "the page's own files are not blocked");
         let n = 2000;
+        let page2 = "https://news.example.com/story";
+        let urls: Vec<String> = (0..n).map(|i| format!("https://cdn{}.example.com/app.{}.js", i % 7, i)).collect();
+        // Building a request: parsing the URL and looking its host up in the public suffix list.
         let started = Instant::now();
-        for i in 0..n {
-            let url = format!("https://cdn{}.example.com/app.{}.js", i % 7, i);
-            let _ = Request::new(&url, page, "script", "GET").map(|r| engine.check_network_request(&r));
+        let reqs: Vec<_> = urls.iter().filter_map(|u| Request::new(u, page2, "script", "GET").ok()).collect();
+        let per_new = started.elapsed().as_micros() as f64 / n as f64;
+        // Matching only, against requests that are already built.
+        let started = Instant::now();
+        for r in &reqs {
+            let _ = engine.check_network_request(r);
         }
-        let per = started.elapsed().as_micros() as f64 / n as f64;
-        println!("penyaring: build {} ms, {:.2} us per check", build_ms, per);
+        let per_match = started.elapsed().as_micros() as f64 / n as f64;
+        println!(
+            "penyaring: build {} ms, request {:.2} us, match {:.2} us, together {:.2} us",
+            build_ms, per_new, per_match, per_new + per_match
+        );
         // The cached copy must load back, or every start pays the compile.
         let cached = std::fs::read(home(&dir).join("mesin.bin")).expect("cache");
         let mut again = Engine::default();
