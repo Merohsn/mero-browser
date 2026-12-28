@@ -1730,6 +1730,7 @@ impl App {
                 if !self.private {
                     self.set_button(c, f, "Impor kata sandi", "Berkas CSV hasil ekspor dari browser atau pengelola kata sandi lain", "Impor", 15, false);
                     self.set_button(c, f, "Ekspor kata sandi", "Hanya terenkripsi, dengan kata sandi yang kamu tentukan", "Ekspor", 21, false);
+                    self.set_button(c, f, "Ekspor isian formulir", "Nama, email, alamat, dan isian yang diingat, sebagai berkas yang bisa dibaca", "Ekspor", 22, false);
                 }
                 self.set_button(c, f, "Ekspor bookmark", "Berkas HTML yang bisa dibuka browser lain", "Ekspor", 10, false);
                 self.set_button(c, f, "Ekspor riwayat", "Berkas CSV yang bisa dibuka di Excel atau Google Sheets", "Ekspor", 20, false);
@@ -2261,6 +2262,7 @@ impl App {
                 10 => self.modals.push(Modal::ExportMarks),
                 20 => self.modals.push(Modal::ExportHistory),
                 21 => self.modals.push(Modal::ExportPass),
+                22 => self.modals.push(Modal::ExportFields),
                 18 => self.walls_all = !self.walls_all,
                 19 => self.modals.push(Modal::PickImage),
                 17 => {

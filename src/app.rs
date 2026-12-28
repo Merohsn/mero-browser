@@ -266,6 +266,8 @@ pub enum Ev {
     ExportHistory(PathBuf),
     /// Write the saved passwords as an encrypted vault.
     ExportPass(PathBuf),
+    /// Write the remembered form entries as a plain table.
+    ExportFields(PathBuf),
     /// The password typed for a vault, export or import.
     PassPhrase(String),
     Ext(ExtEv),
@@ -347,6 +349,7 @@ pub enum Modal {
     ExportMarks,
     ExportHistory,
     ExportPass,
+    ExportFields,
     AskEngineRestart,
     RowMenu(usize),
     ExtMenu,
@@ -2284,6 +2287,17 @@ impl App {
                 self.phrase = Some((f, true));
                 self.open_phrase();
             }
+            Ev::ExportFields(f) => {
+                let engine = self.dir.join("mesin");
+                let m = match crate::passwords::fields(&engine) {
+                    Some((list, _)) if !list.is_empty() => match std::fs::write(&f, crate::passwords::fields_csv(&list)) {
+                        Ok(_) => trf("{} isian formulir disimpan ke berkas.", &[&list.len()]),
+                        Err(e) => format!("{}\n\n{e}", tr("Isian formulir tidak bisa dibaca dari profil ini.")),
+                    },
+                    _ => tr("Isian formulir tidak bisa dibaca dari profil ini.").into(),
+                };
+                self.modals.push(Modal::Msg(m));
+            }
             Ev::PassPhrase(text) => {
                 let Some((path, export)) = self.phrase.take() else { return };
                 if export {
@@ -3901,6 +3915,11 @@ fn run_modal(m: Modal) {
         Modal::ExportMarks => {
             if let Some(p) = crate::save_marks_as(MAIN.get()) {
                 dispatch(Ev::ExportMarks(p));
+            }
+        }
+        Modal::ExportFields => {
+            if let Some(p) = crate::save_fields_as(MAIN.get()) {
+                dispatch(Ev::ExportFields(p));
             }
         }
         Modal::ExportPass => {

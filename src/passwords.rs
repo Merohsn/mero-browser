@@ -162,6 +162,71 @@ fn gcm_open(key: &[u8], nonce: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// One remembered form entry: what kind it is ("field", "name", "email", "phone", "address"), the field's name
+/// when it has one, and the value.
+pub struct Field {
+    pub kind: String,
+    pub name: String,
+    pub value: String,
+}
+
+/// The form entries this profile remembers: the field values the engine keeps (sealed, like the passwords) and the
+/// name, email, phone and address rows it offers when a form asks for them (those it keeps as plain text).
+pub fn fields(engine: &Path) -> Option<(Vec<Field>, usize)> {
+    let file = engine.join("Default").join("Web Data");
+    if !file.exists() {
+        return None;
+    }
+    let key = key(engine)?;
+    let copy = std::env::temp_dir().join(format!("mero-isian-{}.db", std::process::id()));
+    std::fs::copy(&file, &copy).ok()?;
+    // Each query stands alone: a table this engine version does not have is skipped, not guessed at.
+    let ask = |sql: &str, n: i32| crate::shell::query(&copy, sql, n).unwrap_or_default();
+    let (mut out, mut failed) = (Vec::new(), 0);
+    for r in ask("SELECT name, hex(value) FROM autofill", 2) {
+        let hex = &r[1];
+        let blob: Option<Vec<u8>> = (0..hex.len() / 2).map(|i| u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
+        let plain = match blob.as_deref() {
+            Some(b) if b.starts_with(b"v10") && b.len() > 15 => gcm_open(&key, &b[3..15], &b[15..]),
+            other => other.map(<[u8]>::to_vec),
+        };
+        match plain.and_then(|b| String::from_utf8(b).ok()) {
+            Some(v) if !v.is_empty() => out.push(Field { kind: "field".into(), name: r[0].clone(), value: v }),
+            Some(_) => {}
+            None => failed += 1,
+        }
+    }
+    // The rows offered when a form asks for a name, an email, a phone number or an address.
+    for (kind, sql) in [
+        ("name", "SELECT full_name FROM autofill_profile_names"),
+        ("email", "SELECT email FROM autofill_profile_emails"),
+        ("phone", "SELECT number FROM autofill_profile_phones"),
+        ("address", "SELECT street_address FROM autofill_profiles"),
+        ("address", "SELECT city FROM autofill_profiles"),
+        ("address", "SELECT state FROM autofill_profiles"),
+        ("address", "SELECT zipcode FROM autofill_profiles"),
+        ("address", "SELECT country_code FROM autofill_profiles"),
+    ] {
+        for r in ask(sql, 1) {
+            if let Some(v) = r.first().filter(|v| !v.trim().is_empty()) {
+                out.push(Field { kind: kind.into(), name: String::new(), value: v.clone() });
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&copy);
+    Some((out, failed))
+}
+
+/// The form entries as a plain readable table: kind, name, value.
+pub fn fields_csv(list: &[Field]) -> String {
+    let cell = |s: &str| if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
+    let mut out = String::from("\u{feff}kind,name,value\r\n");
+    for f in list {
+        out.push_str(&format!("{},{},{}\r\n", cell(&f.kind), cell(&f.name), cell(&f.value)));
+    }
+    out
+}
+
 /// The passwords saved in this profile, and how many could not be opened (a newer engine format).
 /// The engine keeps the database open, so a copy is read instead.
 pub fn saved(engine: &Path) -> Option<(Vec<Login>, usize)> {

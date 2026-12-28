@@ -807,6 +807,32 @@ pub fn pick_marks(owner: HWND) -> Option<PathBuf> {
     marks_dialog(owner, lang::tr("Impor bookmark atau riwayat"), false)
 }
 
+/// Dialog for the form entries, a plain CSV table.
+pub fn save_fields_as(owner: HWND) -> Option<PathBuf> {
+    let mut buf = [0u16; 1024];
+    for (d, c) in buf.iter_mut().zip("mero-form-entries.csv".encode_utf16()) {
+        *d = c;
+    }
+    let title = HSTRING::from(lang::tr("Ekspor isian formulir"));
+    let filter: Vec<u16> = "CSV\0*.csv\0\0".encode_utf16().collect();
+    let mut o = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrFile: PWSTR(buf.as_mut_ptr()),
+        nMaxFile: buf.len() as u32,
+        lpstrTitle: PCWSTR(title.as_ptr()),
+        lpstrDefExt: w!("csv"),
+        Flags: OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST,
+        ..Default::default()
+    };
+    if !unsafe { GetSaveFileNameW(&mut o) }.as_bool() {
+        return None;
+    }
+    let n = buf.iter().position(|c| *c == 0)?;
+    Some(String::from_utf16_lossy(&buf[..n]).into())
+}
+
 /// Dialog for the encrypted password file.
 pub fn save_pass_as(owner: HWND) -> Option<PathBuf> {
     let mut buf = [0u16; 1024];

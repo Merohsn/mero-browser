@@ -1,11 +1,12 @@
-//! Interface translations. The keys in the code are Indonesian; the dictionary is `assets/lang.txt`.
+//! Interface text. Two languages: English, and Arabic with the whole layout mirrored. The keys in the code are the
+//! English wording of the first version of this base; the dictionary in `assets/lang.txt` holds the text that is
+//! actually shown, so a key is never displayed: a missing key is a test failure.
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 /// Language names and their regional codes. Settings store this order; 0 = English.
-pub const LANGS: [(&str, &str); 7] =
-    [("English", "en-US"), ("Indonesia", "id-ID"), ("Español", "es-ES"), ("中文", "zh-CN"), ("العربية", "ar-AE"), ("Tiếng Việt", "vi-VN"), ("Русский", "ru-RU")];
+pub const LANGS: [(&str, &str); 2] = [("English", "en-US"), ("العربية", "ar-AE")];
 
 static LANG: AtomicUsize = AtomicUsize::new(0);
 
@@ -17,18 +18,9 @@ pub fn code() -> &'static str {
     LANGS[LANG.load(Ordering::Relaxed)].1
 }
 
-/// Return true when Windows reports Russian as its user interface language.
-fn windows_russian() -> bool {
-    unsafe {
-        // The region can be Russian while Windows itself speaks another language, so the region is not asked.
-        // The low ten bits hold the language; 0x19 is Russian.
-        windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x19
-    }
-}
-
-/// The language of a fresh install: Russian on Russian Windows, English elsewhere.
+/// The language of a fresh install: English.
 pub fn first() -> usize {
-    if windows_russian() { LANGS.iter().position(|l| l.1 == "ru-RU").unwrap_or(0) } else { 0 }
+    0
 }
 
 /// A language written from right to left. The whole layout is mirrored for it.
@@ -36,16 +28,16 @@ pub fn rtl() -> bool {
     code().starts_with("ar")
 }
 
-fn table() -> &'static HashMap<&'static str, [&'static str; 7]> {
-    static T: OnceLock<HashMap<&'static str, [&'static str; 7]>> = OnceLock::new();
+fn table() -> &'static HashMap<&'static str, [&'static str; 2]> {
+    static T: OnceLock<HashMap<&'static str, [&'static str; 2]>> = OnceLock::new();
     T.get_or_init(|| {
         include_str!("../assets/lang.txt")
             .lines()
             .filter(|l| !l.starts_with('#'))
             .filter_map(|l| {
                 let mut p = l.split('|');
-                let (id, en, es, zh, ar, vi, ru) = (p.next()?, p.next()?, p.next()?, p.next()?, p.next()?, p.next()?, p.next()?);
-                Some((id, [en, id, es, zh, ar, vi, ru]))
+                let (id, en, ar) = (p.next()?, p.next()?, p.next()?);
+                Some((id, [en, ar]))
             })
             .collect()
     })
@@ -108,7 +100,7 @@ mod tests {
     fn kamus_lengkap() {
         for (n, l) in include_str!("../assets/lang.txt").lines().enumerate().filter(|(_, l)| !l.starts_with('#')) {
             let p: Vec<&str> = l.split('|').collect();
-            assert_eq!(p.len(), LANGS.len(), "baris {}: {l}", n + 1);
+            assert_eq!(p.len(), LANGS.len() + 1, "baris {}: {l}", n + 1);
             let holes = p[0].matches("{}").count();
             assert!(p.iter().all(|t| !t.is_empty() && t.matches("{}").count() == holes), "baris {}: {l}", n + 1);
         }
@@ -117,7 +109,24 @@ mod tests {
     /// Every text passed to tr/trf in the code must be in the dictionary.
     #[test]
     fn semua_kunci_ada() {
-        for src in [include_str!("app.rs"), include_str!("ui.rs"), include_str!("dl.rs"), include_str!("intro.rs"), include_str!("media.rs"), include_str!("../setup/src/main.rs")] {
+        for src in [
+            include_str!("app.rs"),
+            include_str!("ui.rs"),
+            include_str!("dl.rs"),
+            include_str!("intro.rs"),
+            include_str!("media.rs"),
+            include_str!("crx.rs"),
+            include_str!("ext.rs"),
+            include_str!("engine.rs"),
+            include_str!("note.rs"),
+            include_str!("shell.rs"),
+            include_str!("keys.rs"),
+            include_str!("passwords.rs"),
+            include_str!("sync.rs"),
+            include_str!("update.rs"),
+            include_str!("../setup/src/main.rs"),
+            include_str!("../setup/src/work.rs"),
+        ] {
             for part in src.split("tr(\"").skip(1).chain(src.split("trf(\"").skip(1)) {
                 let key = part.split('"').next().unwrap_or("").replace("\\u{", "");
                 assert!(table().contains_key(key.as_str()), "belum diterjemahkan: {key}");
@@ -125,7 +134,7 @@ mod tests {
         }
         assert_eq!(trf("{} mnt {} dtk", &[&1, &2]), "1 min 2 s");
         assert_eq!(tr("https://contoh.id"), "https://contoh.id");
-        assert_eq!(table()["Pengaturan"][5], "Cài đặt");
-        assert_eq!(table()["Pengaturan"][6], "Настройки");
+        assert_eq!(table()["Pengaturan"][0], "Settings");
+        assert_eq!(table()["Pengaturan"][1], "الإعدادات");
     }
 }
