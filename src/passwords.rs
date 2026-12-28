@@ -215,6 +215,24 @@ pub fn fields(engine: &Path) -> Option<(Vec<Field>, usize)> {
             }
         }
     }
+    // Current engines keep the same rows in `addresses` and `address_type_tokens`: one row per part, the part named
+    // by the field type it fills. The numbers are Chromium's own field types.
+    for r in ask("SELECT type, value FROM address_type_tokens", 2) {
+        let (kind, part) = match r[0].parse::<u32>().unwrap_or(0) {
+            3 | 5 | 7 => ("name", ""),
+            9 => ("email", ""),
+            14 => ("phone", ""),
+            77 => ("address", "street_address"),
+            33 => ("address", "city"),
+            34 => ("address", "state"),
+            35 => ("address", "zipcode"),
+            36 => ("address", "country_code"),
+            _ => continue,
+        };
+        if !r[1].trim().is_empty() {
+            out.push(Field { kind: kind.into(), name: part.into(), value: r[1].clone() });
+        }
+    }
     let _ = std::fs::remove_file(&copy);
     Some((out, failed))
 }
