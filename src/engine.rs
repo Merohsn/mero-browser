@@ -996,6 +996,9 @@ impl View {
                             }
                         } else if msg.len() < 1_000_000 && msg.contains("\"__madify_tr\"") {
                             post(Ev::TrReq(id, msg));
+                        } else if msg.len() < 200 && msg.contains("\"__mero_fill\"") {
+                            // The page answered whether it had a sign-in form to put the login into.
+                            post(Ev::KdbxFilled(id, msg.contains("true")));
                         } else if msg.len() < 40 && msg.contains("\"__madify_back\"") {
                             pressed.set(msg.contains('1').then(std::time::Instant::now));
                         } else {

@@ -158,7 +158,7 @@ pub fn fill_js(user: &str, pass: &str) -> String {
     js.push_str(",p=");
     js.push_str(&q(pass));
     js.push_str(
-        ";var pw=document.querySelector('input[type=password]');if(!pw)return false;var form=pw.form||document;function set(el,v){var d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value');if(d&&d.set){d.set.call(el,v);}else{el.value=v;}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}var un=form.querySelector('input[type=text],input[type=email],input[type=tel],input:not([type])');if(un){set(un,u);}set(pw,p);pw.focus();return true;})()",
+        ";var pw=document.querySelector('input[type=password]');var say=function(ok){try{chrome.webview.postMessage({__mero_fill:ok})}catch(e){}};if(!pw){say(false);return false;}var form=pw.form||document;function set(el,v){var d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value');if(d&&d.set){d.set.call(el,v);}else{el.value=v;}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}var un=form.querySelector('input[type=text],input[type=email],input[type=tel],input:not([type])');if(un){set(un,u);}set(pw,p);pw.focus();say(true);return true;})()",
     );
     js
 }

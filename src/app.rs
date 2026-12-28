@@ -279,6 +279,8 @@ pub enum Ev {
     PassPhrase(String),
     /// A character typed while the page, not a box, had the keyboard.
     TypeChar(u32),
+    /// The page answered whether it had a sign-in form for the login that was just filled in.
+    KdbxFilled(u64, bool),
     /// A master password typed for the KeePass vault, to open it.
     KdbxOpen(String),
     /// A master password typed for a new KeePass vault, the second time to confirm it.
@@ -682,6 +684,8 @@ pub struct App {
     kdbx: Option<crate::kpass::Vault>,
     kdbx_path: Option<PathBuf>,
     kdbx_first: Option<String>,
+    /// The entry a fill is waiting for an answer about.
+    kdbx_title: Option<String>,
     /// When the last periodic sync ran. None = run it on the next tick.
     last_sync: Option<Instant>,
     /// The new version on offer, and whether its installer is being downloaded.
@@ -890,6 +894,7 @@ impl App {
             kdbx: None,
             kdbx_path: None,
             kdbx_first: None,
+            kdbx_title: None,
             last_sync: None,
             news: None,
             fetching: false,
@@ -1653,12 +1658,12 @@ impl App {
                 _ => false,
             }
         };
-        let m = if filled {
-            trf("Kata sandi untuk {} diisi dari vault KeePass.", &[&item.title])
+        if filled {
+            // The page says whether it had a form; the answer decides what the user is told.
+            self.kdbx_title = Some(item.title.clone());
         } else {
-            tr("Buka halaman web dulu untuk memakai fitur ini.").into()
-        };
-        self.modals.push(Modal::Msg(m));
+            self.modals.push(Modal::Msg(tr("Buka halaman web dulu untuk memakai fitur ini.").into()));
+        }
     }
 
     fn save_settings(&mut self) {
@@ -2378,6 +2383,18 @@ impl App {
                         Err(e) => format!("{}\n\n{e}", tr("Isian formulir tidak bisa dibaca dari profil ini.")),
                     },
                     _ => tr("Isian formulir tidak bisa dibaca dari profil ini.").into(),
+                };
+                self.modals.push(Modal::Msg(m));
+            }
+            Ev::KdbxFilled(id, ok) => {
+                if self.tabs.get(self.active).map(|t| t.id) != Some(id) {
+                    return;
+                }
+                let Some(title) = self.kdbx_title.take() else { return };
+                let m = if ok {
+                    trf("Kata sandi untuk {} diisi dari vault KeePass.", &[&title])
+                } else {
+                    tr("Halaman ini tidak punya kolom kata sandi, jadi tidak ada yang diisi.").to_string()
                 };
                 self.modals.push(Modal::Msg(m));
             }
