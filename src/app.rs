@@ -272,6 +272,10 @@ pub enum Ev {
     FieldsFile(PathBuf),
     /// The password typed for a vault, export or import.
     PassPhrase(String),
+    /// A master password typed for the KeePass vault, to open it.
+    KdbxOpen(String),
+    /// A master password typed for a new KeePass vault, the second time to confirm it.
+    KdbxNew(String),
     Ext(ExtEv),
     ExtMsg,
     /// A `.crx` package was caught among the downloads: install it as an extension.
@@ -667,6 +671,10 @@ pub struct App {
     sync_state: u8,
     /// The vault file waiting for its password, and whether it is an export.
     phrase: Option<(PathBuf, bool)>,
+    /// The open KeePass vault, the file a password prompt is for, and the first password of a new vault.
+    kdbx: Option<crate::kpass::Vault>,
+    kdbx_path: Option<PathBuf>,
+    kdbx_first: Option<String>,
     /// When the last periodic sync ran. None = run it on the next tick.
     last_sync: Option<Instant>,
     /// The new version on offer, and whether its installer is being downloaded.
@@ -872,6 +880,9 @@ impl App {
             sync_hash: 0,
             sync_state: 0,
             phrase: None,
+            kdbx: None,
+            kdbx_path: None,
+            kdbx_first: None,
             last_sync: None,
             news: None,
             fetching: false,
@@ -2321,6 +2332,49 @@ impl App {
                         Err(e) => format!("{}\n\n{e}", tr("Isian formulir tidak bisa dibaca dari profil ini.")),
                     },
                     _ => tr("Isian formulir tidak bisa dibaca dari profil ini.").into(),
+                };
+                self.modals.push(Modal::Msg(m));
+            }
+            Ev::KdbxOpen(pass) => {
+                let Some(path) = self.kdbx_path.take() else { return };
+                let m = match crate::kpass::Vault::open(&path, &pass, None) {
+                    Ok(v) => {
+                        let n = v.items().len();
+                        self.set.kdbx = path.display().to_string();
+                        self.save_settings();
+                        self.kdbx = Some(v);
+                        trf("Vault KeePass terbuka: {} kata sandi.", &[&n])
+                    }
+                    Err(_) => tr("Vault KeePass itu tidak bisa dibuka. Periksa kata sandi utamanya.").into(),
+                };
+                self.modals.push(Modal::Msg(m));
+            }
+            Ev::KdbxNew(pass) => {
+                let Some(path) = self.kdbx_path.clone() else { return };
+                match self.kdbx_first.take() {
+                    None => {
+                        // The first password is kept only until the second one is typed, then dropped.
+                        self.kdbx_first = Some(pass);
+                        self.open_ask_pass(crate::ui::KDBX_NEW2);
+                        return;
+                    }
+                    Some(first) if first != pass => {
+                        self.kdbx_path = None;
+                        self.modals.push(Modal::Msg(tr("Kata sandi kedua tidak sama. Vault tidak dibuat.").into()));
+                        return;
+                    }
+                    Some(_) => {}
+                }
+                let made = crate::kpass::Vault::create(&path, &pass).and_then(|mut v| v.save().map(|_| v));
+                let m = match made {
+                    Ok(v) => {
+                        self.set.kdbx = path.display().to_string();
+                        self.save_settings();
+                        self.kdbx = Some(v);
+                        self.kdbx_path = None;
+                        tr("Vault KeePass baru dibuat dan terbuka.").into()
+                    }
+                    Err(e) => format!("{}\n\n{e}", tr("Vault KeePass tidak bisa dibuat di berkas itu.")),
                 };
                 self.modals.push(Modal::Msg(m));
             }

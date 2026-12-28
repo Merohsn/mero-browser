@@ -16,6 +16,10 @@ pub(super) const MARK_NAME: u8 = 251;
 /// The password prompt for an encrypted vault file.
 /// The password prompt for an encrypted vault file. 250-255 are the name dialogs, 0-18 the settings rows.
 pub(super) const PASS_PHRASE: u8 = 200;
+/// Master password prompts for the KeePass vault: open one, make one, confirm the new one.
+pub(super) const KDBX_OPEN: u8 = 201;
+pub(super) const KDBX_NEW: u8 = 202;
+pub(super) const KDBX_NEW2: u8 = 203;
 /// This much of a folder shows in its menu; the rest is on the Bookmarks page.
 const FOLDER_SHOW: usize = 14;
 
@@ -1733,6 +1737,9 @@ impl App {
                     self.set_button(c, f, "Ekspor kata sandi", "Hanya terenkripsi, dengan kata sandi yang kamu tentukan", "Ekspor", 21, false);
                     self.set_button(c, f, "Impor isian formulir", "Berkas CSV hasil ekspor dari menu di bawah ini", "Impor", 23, false);
                     self.set_button(c, f, "Ekspor isian formulir", "Nama, email, alamat, dan isian yang diingat, sebagai berkas yang bisa dibaca", "Ekspor", 22, false);
+                    let kdbx = if self.set.kdbx.is_empty() { tr("Belum ada vault KeePass").to_string() } else { self.set.kdbx.clone() };
+                    self.set_button(c, f, "Vault KeePass", &kdbx, "Buka", 26, false);
+                    self.set_button(c, f, "Vault KeePass baru", "Berkas .kdbx baru di tempat yang kamu pilih, dengan kata sandi yang kamu tentukan", "Buat", 27, false);
                 }
                 self.set_button(c, f, "Ekspor bookmark", "Berkas HTML yang bisa dibuka browser lain", "Ekspor", 10, false);
                 self.set_button(c, f, "Ekspor riwayat", "Berkas CSV yang bisa dibuka di Excel atau Google Sheets", "Ekspor", 20, false);
@@ -2244,6 +2251,18 @@ impl App {
                     let _ = std::process::Command::new("explorer.exe").arg(&self.dir).spawn();
                 }
                 4 => self.command(Cmd::Burn),
+                26 => {
+                    if let Some(p) = crate::pick_kdbx(self.hwnd) {
+                        self.kdbx_path = Some(p);
+                        self.open_ask_pass(KDBX_OPEN);
+                    }
+                }
+                27 => {
+                    if let Some(p) = crate::pick_kdbx_save(self.hwnd) {
+                        self.kdbx_path = Some(p);
+                        self.open_ask_pass(KDBX_NEW);
+                    }
+                }
                 6 => self.intro_start(),
                 7 => self.restart_engine(),
                 8 => {
@@ -3059,6 +3078,11 @@ impl App {
 
     /// Dialog for the password of an encrypted vault file. The box hides what is typed.
     pub(super) fn open_phrase(&mut self) {
+        self.open_ask_pass(PASS_PHRASE);
+    }
+
+    /// The masked password box. What the typed word is for depends on `group`.
+    pub(super) fn open_ask_pass(&mut self, group: u8) {
         let (w, h) = (self.s(430), self.s(156));
         let mut r = RECT::default();
         let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
@@ -3076,7 +3100,7 @@ impl App {
             let _ = SendMessageW(edit, WM_SETFONT, Some(WPARAM(self.fonts.ui.0 .0 as usize)), Some(LPARAM(1)));
         }
         crate::edit_side(edit);
-        self.show_pop(Pop { kind: Kind::Rename { edit, group: PASS_PHRASE }, sel: 1, tag: 0, w, h, small: None }, p);
+        self.show_pop(Pop { kind: Kind::Rename { edit, group }, sel: 1, tag: 0, w, h, small: None }, p);
         let _ = unsafe { SetFocus(Some(edit)) };
     }
 
@@ -3398,6 +3422,10 @@ impl App {
                 let name = win_text(ed);
                 if g == PASS_PHRASE {
                     dispatch(Ev::PassPhrase(name));
+                } else if g == KDBX_OPEN {
+                    dispatch(Ev::KdbxOpen(name));
+                } else if g == KDBX_NEW || g == KDBX_NEW2 {
+                    dispatch(Ev::KdbxNew(name));
                 } else if g == PROFILE_NEW {
                     let clean = crate::store::clean_profile(&name);
                     if !clean.is_empty() && clean != "default" {
@@ -3663,6 +3691,9 @@ impl App {
                     FOLDER_NEW => (tr("Folder baru"), tr("Nama folder"), tr("Buat")),
                     FOLDER_NAME => (tr("Ganti nama folder"), tr("Nama folder"), tr("Simpan")),
                     PASS_PHRASE => (tr("Ekspor kata sandi"), tr("Kata sandi berkas"), tr("Lanjut")),
+                    KDBX_OPEN => (tr("Buka vault KeePass"), tr("Kata sandi utama"), tr("Buka")),
+                    KDBX_NEW => (tr("Vault KeePass baru"), tr("Kata sandi utama"), tr("Lanjut")),
+                    KDBX_NEW2 => (tr("Vault KeePass baru"), tr("Ulangi kata sandi utama"), tr("Buat")),
                     _ => (tr("Ganti nama grup"), tr("Nama grup"), tr("Simpan")),
                 };
                 c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);

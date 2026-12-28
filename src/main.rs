@@ -719,6 +719,34 @@ pub fn pick_image(owner: HWND) -> Option<PathBuf> {
     Some(String::from_utf16_lossy(&buf[..n]).into())
 }
 
+/// Dialog for choosing an existing KeePass vault.
+pub fn pick_kdbx(owner: HWND) -> Option<PathBuf> {
+    pick_file(owner, lang::tr("Pilih vault KeePass"), "KeePass\0*.kdbx\0\0")
+}
+
+/// Dialog for choosing where a new KeePass vault goes.
+pub fn pick_kdbx_save(owner: HWND) -> Option<PathBuf> {
+    let mut buf = [0u16; 1024];
+    let title = HSTRING::from(lang::tr("Vault KeePass baru"));
+    let filter: Vec<u16> = "KeePass\0*.kdbx\0\0".encode_utf16().collect();
+    let mut o = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrFile: PWSTR(buf.as_mut_ptr()),
+        nMaxFile: buf.len() as u32,
+        lpstrTitle: PCWSTR(title.as_ptr()),
+        lpstrDefExt: w!("kdbx"),
+        Flags: OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST,
+        ..Default::default()
+    };
+    if !unsafe { GetSaveFileNameW(&mut o) }.as_bool() {
+        return None;
+    }
+    let n = buf.iter().position(|c| *c == 0)?;
+    Some(String::from_utf16_lossy(&buf[..n]).into())
+}
+
 /// Dialog for HTML bookmark files, to open or save.
 fn marks_dialog(owner: HWND, title: &str, save: bool) -> Option<PathBuf> {
     let mut buf = [0u16; 1024];

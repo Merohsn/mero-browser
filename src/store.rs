@@ -44,6 +44,8 @@ pub struct Settings {
     pub dns_own: String,
     /// Ask GitHub whether there is a new version.
     pub updates: bool,
+    /// The KeePass vault (.kdbx) the user chose; empty = none yet.
+    pub kdbx: String,
     /// The first-run welcome has been completed.
     pub welcomed: bool,
     /// Tabs line up downwards on the left side.
@@ -125,6 +127,7 @@ impl Default for Settings {
             dns: 0,
             dns_own: String::new(),
             updates: true,
+            kdbx: String::new(),
             welcomed: false,
             side_tabs: false,
             side_shut: false,
