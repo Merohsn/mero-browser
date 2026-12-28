@@ -185,8 +185,8 @@ impl App {
                 let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
                 continue;
             }
-            if let crx::Msg::Imported(marks, visits) = m {
-                self.imported(marks, visits);
+            if let crx::Msg::Imported(marks, visits, history) = m {
+                self.imported(marks, visits, history);
                 continue;
             }
             // While the window is minimized its dialog would appear off screen: wait until it is restored.

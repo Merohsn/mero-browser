@@ -262,6 +262,8 @@ pub enum Ev {
     /// Choose a bookmark file to import, and save the bookmarks to a file.
     ImportFile,
     ExportMarks(PathBuf),
+    /// Write the history as a CSV table.
+    ExportHistory(PathBuf),
     Ext(ExtEv),
     ExtMsg,
     /// A `.crx` package was caught among the downloads: install it as an extension.
@@ -339,6 +341,7 @@ pub enum Modal {
     ImportPass,
     AskPass(Vec<crate::passwords::Login>, usize),
     ExportMarks,
+    ExportHistory,
     AskEngineRestart,
     RowMenu(usize),
     ExtMenu,
@@ -2270,6 +2273,13 @@ impl App {
                     self.restart_engine();
                 }
             }
+            Ev::ExportHistory(f) => {
+                let m = match std::fs::write(&f, crate::shell::to_csv(&self.history)) {
+                    Ok(_) => trf("{} riwayat disimpan ke berkas.", &[&self.history.len()]),
+                    Err(e) => format!("{}\n\n{e}", tr("Riwayat gagal disimpan ke berkas.")),
+                };
+                self.modals.push(Modal::Msg(m));
+            }
             Ev::ExportMarks(f) => {
                 let m = match std::fs::write(&f, crate::shell::to_html(&self.marks)) {
                     Ok(_) => trf("{} bookmark disimpan ke berkas.", &[&self.marks.len()]),
@@ -3077,18 +3087,26 @@ impl App {
     fn import(&mut self, file: &std::path::Path) {
         let (file, tmp) = (file.to_path_buf(), self.dir.join("impor-sementara"));
         self.ext_job(move || {
-            let (marks, visits) = if file.is_dir() {
-                crate::shell::profile(&file, &tmp)
+            // A folder is another browser's profile; a file is bookmarks (HTML or Chromium JSON) or, when that
+            // reads as nothing, the history table this app writes.
+            let (marks, visits, history) = if file.is_dir() {
+                let (marks, visits) = crate::shell::profile(&file, &tmp);
+                (marks, visits, false)
             } else {
-                (std::fs::read(&file).ok().and_then(|b| crate::shell::read(&b)), vec![])
+                let raw = std::fs::read(&file).ok();
+                let marks = raw.as_deref().and_then(crate::shell::read);
+                let history = marks.is_none();
+                let visits = if history { raw.as_deref().map(crate::shell::visits_from_csv).unwrap_or_default() } else { vec![] };
+                (marks, visits, history)
             };
-            Some(crate::crx::Msg::Imported(marks, visits))
+            Some(crate::crx::Msg::Imported(marks, visits, history))
         });
     }
 
-    pub(super) fn imported(&mut self, marks: Option<Vec<Bookmark>>, visits: Vec<Visit>) {
+    pub(super) fn imported(&mut self, marks: Option<Vec<Bookmark>>, visits: Vec<Visit>, history_file: bool) {
         if marks.is_none() && visits.is_empty() {
-            self.modals.push(Modal::Msg(tr("Bookmark itu tidak bisa dibaca.").into()));
+            let m = if history_file { tr("Tidak ada riwayat yang bisa dibaca di berkas itu.") } else { tr("Bookmark itu tidak bisa dibaca.") };
+            self.modals.push(Modal::Msg(m.into()));
             return;
         }
         // The history was readable but the bookmarks were not: do not pretend that everything was moved.
@@ -3104,9 +3122,14 @@ impl App {
             let n = self.history.len();
             self.history = sync::merge_history(visits, &self.history);
             self.history_dirty = true;
-            msg = trf("{} bookmark dan {} riwayat ditambahkan. Yang sudah ada tidak digandakan.", &[&marks, &self.history.len().saturating_sub(n)]);
+            let added = self.history.len().saturating_sub(n);
+            msg = if marks == 0 && history_file {
+                trf("{} riwayat ditambahkan. Yang sudah ada tidak digandakan.", &[&added])
+            } else {
+                trf("{} bookmark dan {} riwayat ditambahkan. Yang sudah ada tidak digandakan.", &[&marks, &added])
+            };
         }
-        if none {
+        if none && !history_file {
             msg = format!("{msg}\n\n{}", tr("Bookmark tidak ditemukan. Kalau di browser itu ada, ekspor ke berkas HTML dari sana, lalu pilih “Dari berkas HTML…”."));
         }
         self.modals.push(Modal::Msg(msg));
@@ -3837,6 +3860,11 @@ fn run_modal(m: Modal) {
         Modal::ExportMarks => {
             if let Some(p) = crate::save_marks_as(MAIN.get()) {
                 dispatch(Ev::ExportMarks(p));
+            }
+        }
+        Modal::ExportHistory => {
+            if let Some(p) = crate::save_history_as(MAIN.get()) {
+                dispatch(Ev::ExportHistory(p));
             }
         }
         Modal::SaveAs(s) => save_as(s),

@@ -727,7 +727,8 @@ fn marks_dialog(owner: HWND, title: &str, save: bool) -> Option<PathBuf> {
         }
     }
     let title = HSTRING::from(title);
-    let filter: Vec<u16> = "HTML\0*.html;*.htm\0\0".encode_utf16().collect();
+    // Opening takes a history table too; saving writes HTML only.
+    let filter: Vec<u16> = if save { "HTML\0*.html;*.htm\0\0" } else { "HTML, CSV\0*.html;*.htm;*.csv\0\0" }.encode_utf16().collect();
     let mut o = OPENFILENAMEW {
         lStructSize: size_of::<OPENFILENAMEW>() as u32,
         hwndOwner: owner,
@@ -803,7 +804,33 @@ fn save_dialog(owner: HWND, start: &std::path::Path, over: bool) -> Result<Optio
 }
 
 pub fn pick_marks(owner: HWND) -> Option<PathBuf> {
-    marks_dialog(owner, lang::tr("Impor bookmark"), false)
+    marks_dialog(owner, lang::tr("Impor bookmark atau riwayat"), false)
+}
+
+/// Dialog for the history file, a CSV table.
+pub fn save_history_as(owner: HWND) -> Option<PathBuf> {
+    let mut buf = [0u16; 1024];
+    for (d, c) in buf.iter_mut().zip("history.csv".encode_utf16()) {
+        *d = c;
+    }
+    let title = HSTRING::from(lang::tr("Ekspor riwayat"));
+    let filter: Vec<u16> = "CSV\0*.csv\0\0".encode_utf16().collect();
+    let mut o = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrFile: PWSTR(buf.as_mut_ptr()),
+        nMaxFile: buf.len() as u32,
+        lpstrTitle: PCWSTR(title.as_ptr()),
+        lpstrDefExt: w!("csv"),
+        Flags: OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST,
+        ..Default::default()
+    };
+    if !unsafe { GetSaveFileNameW(&mut o) }.as_bool() {
+        return None;
+    }
+    let n = buf.iter().position(|c| *c == 0)?;
+    Some(String::from_utf16_lossy(&buf[..n]).into())
 }
 
 pub fn save_marks_as(owner: HWND) -> Option<PathBuf> {

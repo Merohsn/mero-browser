@@ -1724,11 +1724,12 @@ impl App {
                 }
                 self.group(f, "Data");
                 f.also = "Chrome Edge Firefox";
-                self.set_button(c, f, "Impor bookmark dan riwayat", "Dari browser lain di komputer ini, atau dari berkas HTML", "Impor", 9, false);
+                self.set_button(c, f, "Impor bookmark dan riwayat", "Dari browser lain di komputer ini, atau dari berkas HTML atau CSV", "Impor", 9, false);
                 if !self.private {
                     self.set_button(c, f, "Impor kata sandi", "Berkas CSV hasil ekspor dari browser atau pengelola kata sandi lain", "Impor", 15, false);
                 }
                 self.set_button(c, f, "Ekspor bookmark", "Berkas HTML yang bisa dibuka browser lain", "Ekspor", 10, false);
+                self.set_button(c, f, "Ekspor riwayat", "Berkas CSV yang bisa dibuka di Excel atau Google Sheets", "Ekspor", 20, false);
                 let dir = self.dir.display().to_string();
                 self.set_button(c, f, "Folder data", &dir, "Buka folder", 3, false);
             }
@@ -2255,6 +2256,7 @@ impl App {
                 }
                 14 => self.modals.push(Modal::DownloadDir),
                 10 => self.modals.push(Modal::ExportMarks),
+                20 => self.modals.push(Modal::ExportHistory),
                 18 => self.walls_all = !self.walls_all,
                 19 => self.modals.push(Modal::PickImage),
                 17 => {

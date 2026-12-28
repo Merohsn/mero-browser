@@ -40,7 +40,7 @@ pub enum Msg {
     /// The old web engine has stopped; the new one may start.
     EngineOff,
     /// Bookmarks (None: unreadable) and history from another browser.
-    Imported(Option<Vec<crate::store::Bookmark>>, Vec<crate::store::Visit>),
+    Imported(Option<Vec<crate::store::Bookmark>>, Vec<crate::store::Visit>, bool),
     /// The logo of a site (host name) was just saved.
     Icon(String),
     Ready(String, Info),

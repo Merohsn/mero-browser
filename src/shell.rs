@@ -336,26 +336,196 @@ fn join(path: &[String]) -> String {
     path.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" / ")
 }
 
-/// Bookmarks as HTML that other browsers can import.
+/// One entry of a bookmark file being written: a bookmark, or a folder (its index in `nodes`).
+enum MarkItem {
+    Mark(usize),
+    Folder(usize),
+}
+
+/// Bookmarks as HTML that other browsers can import. A folder name is its levels joined by " / ", the way the
+/// importer joins them, so a folder that came from a nested tree goes back out nested.
 pub fn to_html(marks: &[Bookmark]) -> String {
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    // (name, items); 0 is the top level.
+    let mut nodes: Vec<(String, Vec<MarkItem>)> = vec![(String::new(), Vec::new())];
+    for (i, b) in marks.iter().enumerate() {
+        let mut at = 0;
+        for part in b.folder.split(" / ").map(str::trim).filter(|p| !p.is_empty()) {
+            let found = nodes[at].1.iter().find_map(|it| match it {
+                MarkItem::Folder(k) if nodes[*k].0 == part => Some(*k),
+                _ => None,
+            });
+            let k = match found {
+                Some(k) => k,
+                None => {
+                    nodes.push((part.to_string(), Vec::new()));
+                    let k = nodes.len() - 1;
+                    nodes[at].1.push(MarkItem::Folder(k));
+                    k
+                }
+            };
+            at = k;
+        }
+        nodes[at].1.push(MarkItem::Mark(i));
+    }
+    fn emit(nodes: &[(String, Vec<MarkItem>)], marks: &[Bookmark], esc: &dyn Fn(&str) -> String, at: usize, depth: usize, out: &mut String) {
+        let pad = "    ".repeat(depth);
+        for it in &nodes[at].1 {
+            match it {
+                MarkItem::Mark(i) => out.push_str(&format!("{pad}<DT><A HREF=\"{}\">{}</A>\r\n", esc(&marks[*i].url), esc(&marks[*i].title))),
+                MarkItem::Folder(k) => {
+                    out.push_str(&format!("{pad}<DT><H3>{}</H3>\r\n{pad}<DL><p>\r\n", esc(&nodes[*k].0)));
+                    emit(nodes, marks, esc, *k, depth + 1, out);
+                    out.push_str(&format!("{pad}</DL><p>\r\n"));
+                }
+            }
+        }
+    }
     let mut out = String::from(
         "<!DOCTYPE NETSCAPE-Bookmark-file-1>\r\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\r\n\
          <TITLE>Bookmarks</TITLE>\r\n<H1>Bookmarks</H1>\r\n<DL><p>\r\n",
     );
-    let line = |i: usize| format!("    <DT><A HREF=\"{}\">{}</A>\r\n", esc(&marks[i].url), esc(&marks[i].title));
-    for e in entries(marks, "") {
-        match e {
-            Entry::Mark(i) => out.push_str(&line(i)),
-            Entry::Folder(i, _) => {
-                out.push_str(&format!("    <DT><H3>{}</H3>\r\n    <DL><p>\r\n", esc(&marks[i].folder)));
-                (i..marks.len()).filter(|k| marks[*k].folder == marks[i].folder).for_each(|k| out.push_str(&line(k)));
-                out.push_str("    </DL><p>\r\n");
+    emit(&nodes, marks, &esc, 0, 1, &mut out);
+    out + "</DL><p>\r\n"
+}
+
+/// The civil date of `days` since 1970 (Howard Hinnant's algorithm).
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u32;
+    (yoe + era * 400 + if m <= 2 { 1 } else { 0 }, m, d)
+}
+
+/// Days since 1970 of a civil date.
+fn days_of(y: i64, m: u32, d: u32) -> i64 {
+    let y = y - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (if m > 2 { m - 3 } else { m + 9 }) as i64;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// Seconds since 1970 as `2026-12-28T11:05:00Z`.
+fn stamp(t: u64) -> String {
+    let (days, rest) = ((t / 86400) as i64, t % 86400);
+    let (y, m, d) = civil(days);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rest / 3600, rest / 60 % 60, rest % 60)
+}
+
+/// A time written by `stamp`, an ISO-8601 time with an offset, or plain seconds.
+fn parse_stamp(s: &str) -> Option<u64> {
+    if let Ok(n) = s.parse::<u64>() {
+        return Some(n);
+    }
+    if s.len() < 19 {
+        return None;
+    }
+    let num = |from: usize, to: usize| s.get(from..to).and_then(|p| p.parse::<i64>().ok());
+    let (y, m, d) = (num(0, 4)?, num(5, 7)? as u32, num(8, 10)? as u32);
+    let (h, mi, se) = (num(11, 13)? as u64, num(14, 16)? as u64, num(17, 19)? as u64);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || mi > 59 || se > 60 {
+        return None;
+    }
+    let days = days_of(y, m, d);
+    if days < 0 {
+        return None;
+    }
+    let mut t = days as u64 * 86400 + h * 3600 + mi * 60 + se;
+    // An offset after the time ("+02:00") brings it back to UTC.
+    let rest = s.get(19..).unwrap_or("").trim();
+    let sign = match rest.chars().next() {
+        Some('+') => 1i64,
+        Some('-') => -1,
+        _ => 0,
+    };
+    if sign != 0 {
+        let mut parts = rest[1..].split(':');
+        let oh: i64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+        let om: i64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+        t = (t as i64 - sign * (oh * 3600 + om * 60)).max(0) as u64;
+    }
+    Some(t)
+}
+
+/// One CSV field, quoted when it has to be.
+fn cell(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+/// History as a table: one visit per row, newest first, times in UTC. Reads back with `visits_from_csv`.
+pub fn to_csv(history: &[Visit]) -> String {
+    let mut list: Vec<&Visit> = history.iter().collect();
+    list.sort_by(|a, b| (b.time, &b.url).cmp(&(a.time, &a.url)));
+    let mut out = String::from("\u{feff}url,title,last_visit\r\n");
+    for v in list {
+        out.push_str(&format!("{},{},{}\r\n", cell(&v.url), cell(&v.title), stamp(v.time)));
+    }
+    out
+}
+
+/// The rows of a CSV file, with quotes and both line ends handled.
+fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted => {
+                if chars.peek() == Some(&'"') {
+                    field.push('"');
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
             }
-            Entry::Up => {}
+            '"' if field.is_empty() => quoted = true,
+            ',' if !quoted => row.push(std::mem::take(&mut field)),
+            '\r' if !quoted => {}
+            '\n' if !quoted => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            c => field.push(c),
         }
     }
-    out + "</DL><p>\r\n"
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows
+}
+
+/// Visits from a file written by `to_csv`. A row without a web address is skipped, so a header is harmless.
+pub fn visits_from_csv(raw: &[u8]) -> Vec<Visit> {
+    let text = String::from_utf8_lossy(raw);
+    let mut out = Vec::new();
+    for row in csv_rows(text.trim_start_matches('\u{feff}')) {
+        if out.len() >= HISTORY_MAX {
+            break;
+        }
+        let url = row.first().map(|s| s.trim().to_string()).unwrap_or_default();
+        if !is_web(&url) {
+            continue;
+        }
+        let title = row.get(1).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| crate::store::host_of(&url).to_string());
+        let time = row.get(2).and_then(|s| parse_stamp(s.trim())).unwrap_or(0);
+        out.push(Visit { url, title, time });
+    }
+    out
 }
 
 /// The content of a bookmark file, whether Chromium's own (JSON) or an export (HTML).
@@ -420,6 +590,21 @@ mod tests {
         assert_eq!(again.iter().map(|b| (b.url.as_str(), b.title.as_str())).collect::<Vec<_>>(), v);
         assert!(super::read(b"bukan bookmark").is_none());
         assert!(super::read(b"<dt><a href=\"http://x").unwrap().is_empty());
+    }
+
+    #[test]
+    fn riwayat_csv() {
+        let v = |u: &str, t: u64| crate::store::Visit { url: u.into(), title: format!("Judul, {t}"), time: t };
+        let list = [v("https://b.id/", 1_700_000_000), v("https://a.id/?x=1", 1_700_000_100)];
+        let csv = super::to_csv(&list);
+        assert!(csv.starts_with('\u{feff}') && csv.contains("\"Judul, 1700000100\""));
+        let back = super::visits_from_csv(csv.as_bytes());
+        assert_eq!(back.iter().map(|x| (x.url.as_str(), x.time)).collect::<Vec<_>>(), [("https://a.id/?x=1", 1_700_000_100), ("https://b.id/", 1_700_000_000)]);
+        assert_eq!(back[0].title, "Judul, 1700000100");
+        assert_eq!(super::stamp(1_700_000_100), "2023-11-14T22:15:00Z");
+        assert_eq!(super::parse_stamp("2023-11-14T22:15:00Z"), Some(1_700_000_100));
+        assert_eq!(super::parse_stamp("2023-11-15T00:15:00+02:00"), Some(1_700_000_100));
+        assert!(super::visits_from_csv(b"url,title,last_visit\r\nbukan alamat,,\r\n").is_empty());
     }
 
     #[test]
