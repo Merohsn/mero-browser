@@ -1804,33 +1804,6 @@ if(yt){
 /// Removes the "turn off your ad blocker" layer that covers a page. Only a short layer that floats over the middle of
 /// the window and says so is touched, and only in the first half minute. Then the page can be scrolled and read again.
 const WALL_JS: &str = r#"(()=>{if(top!==self||!/^https?:$/.test(location.protocol))return;
-/// The filter engine's name for a request kind.
-fn kind_of(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
-    let is = |k| ctx == k;
-    if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) {
-        "document"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET) {
-        "stylesheet"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE) {
-        "image"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA) {
-        "media"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT) {
-        "font"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT) {
-        "script"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST) || is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH) {
-        "xmlhttprequest"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SUBDOCUMENT) {
-        "subdocument"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET) {
-        "websocket"
-    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING) {
-        "ping"
-    } else {
-        "other"
-    }
-}
 
 const says=t=>t.length<900&&/ad[\s-]?block|pemblokir iklan/i.test(t)&&/disabl|turn(ed|ing)? off|allow|whitelist|enabled|detect|matikan|nonaktif|izinkan/i.test(t);
 let n=0,opened=false;
@@ -2064,3 +2037,32 @@ pub fn memory_report(env: Option<&Env>) -> Vec<(String, u64)> {
     out[1..].sort_by_key(|x| std::cmp::Reverse(x.1));
     out
 }
+
+/// The filter engine's name for a request kind.
+fn kind_of(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
+    let is = |k| ctx == k;
+    if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) {
+        "document"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET) {
+        "stylesheet"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE) {
+        "image"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA) {
+        "media"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT) {
+        "font"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT) {
+        "script"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST) || is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH) {
+        "xmlhttprequest"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SUBDOCUMENT) {
+        "subdocument"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET) {
+        "websocket"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING) {
+        "ping"
+    } else {
+        "other"
+    }
+}
+

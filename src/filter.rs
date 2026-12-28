@@ -4,11 +4,13 @@
 //! filtering, no scriptlets and no removeparam. The host sees the request before it leaves, so it can use the same
 //! engine uBlock Origin's rules are written for.
 //!
-//! Compiling the lists takes hundreds of milliseconds, so the result is serialized next to the data and loaded back
-//! on later starts. The lists themselves travel with the program as a zip and are unpacked once.
+//! The engine holds `Rc`s and cannot cross threads, so it lives on the interface thread. Compiling the lists takes
+//! hundreds of milliseconds, so the result is serialized next to the data and loaded back on later starts, which
+//! takes a fraction of that. The lists themselves travel with the program as a zip and are unpacked once.
+use std::cell::RefCell;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use adblock::engine::Engine;
@@ -29,36 +31,33 @@ pub struct Counts {
     pub micros: u64,
 }
 
-static ENGINE: OnceLock<Mutex<Option<Engine>>> = OnceLock::new();
-static COUNTS: Mutex<Counts> = Mutex::new(Counts { checked: 0, blocked: 0, micros: 0 });
-static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn slot() -> &'static Mutex<Option<Engine>> {
-    ENGINE.get_or_init(|| Mutex::new(None))
+thread_local! {
+    static ENGINE: RefCell<Option<Engine>> = const { RefCell::new(None) };
+    static COUNTS: RefCell<Counts> = const { RefCell::new(Counts { checked: 0, blocked: 0, micros: 0 }) };
 }
+
+static ON: AtomicBool = AtomicBool::new(false);
 
 /// Whether the host filter is doing the blocking in this session.
 pub fn on() -> bool {
-    ON.load(std::sync::atomic::Ordering::Relaxed) && ready()
+    ON.load(Ordering::Relaxed)
 }
 
 pub fn set_on(v: bool) {
-    ON.store(v, std::sync::atomic::Ordering::Relaxed);
+    ON.store(v, Ordering::Relaxed);
 }
 
 /// The engine is built and can answer.
 pub fn ready() -> bool {
-    slot().lock().map(|e| e.is_some()).unwrap_or(false)
+    ENGINE.with(|e| e.borrow().is_some())
 }
 
 pub fn counts() -> Counts {
-    COUNTS.lock().map(|c| *c).unwrap_or_default()
+    COUNTS.with(|c| *c.borrow())
 }
 
 pub fn reset_counts() {
-    if let Ok(mut c) = COUNTS.lock() {
-        *c = Counts::default();
-    }
+    COUNTS.with(|c| *c.borrow_mut() = Counts::default());
 }
 
 /// Where the unpacked lists and the compiled cache live.
@@ -93,7 +92,7 @@ fn unpack(dir: &Path) -> bool {
 fn build(dir: &Path) -> Option<Engine> {
     let home = home(dir);
     let cache = home.join("mesin.bin");
-    // A compiled cache from this crate version loads in a moment; anything else is rebuilt from the lists.
+    // A compiled cache from this crate version loads in a fraction of the compile; anything else is rebuilt.
     if let Ok(bytes) = std::fs::read(&cache) {
         let mut engine = Engine::default();
         if engine.deserialize(&bytes).is_ok() {
@@ -112,38 +111,39 @@ fn build(dir: &Path) -> Option<Engine> {
         return None;
     }
     let engine = Engine::new_with_filter_set(set);
-    if let Ok(bytes) = engine.serialize() {
+    let bytes = engine.serialize();
+    if !bytes.is_empty() {
         let _ = std::fs::write(&cache, bytes);
     }
     Some(engine)
 }
 
-/// Unpack the lists and compile the engine, off the interface thread. Safe to call once at startup.
-pub fn start(dir: PathBuf) {
-    std::thread::spawn(move || {
-        if unpack(&dir) || !home(&dir).join("mesin.bin").is_file() {
-            let engine = build(&dir);
-            if let Ok(mut slot) = slot().lock() {
-                *slot = engine;
-            }
-        } else if let Ok(mut slot) = slot().lock() {
-            *slot = build(&dir);
-        }
-    });
+/// Unpack the lists and load the engine. Call on the interface thread, once, when the filter is switched on.
+pub fn prepare(dir: &Path) {
+    if ready() {
+        return;
+    }
+    unpack(dir);
+    let engine = build(dir);
+    ENGINE.with(|e| *e.borrow_mut() = engine);
 }
 
 /// Should this request be blocked? Counted, so the cost can be measured on a real machine.
 pub fn blocked(url: &str, page: &str, kind: &str, method: &str) -> bool {
-    let Ok(slot) = slot().lock() else { return false };
-    let Some(engine) = slot.as_ref() else { return false };
-    let started = Instant::now();
-    let answer = Request::new(url, page, kind, method).map(|r| engine.check_network_request(&r).should_block()).unwrap_or(false);
-    if let Ok(mut c) = COUNTS.lock() {
-        c.checked += 1;
-        c.blocked += answer as u64;
-        c.micros += started.elapsed().as_micros() as u64;
-    }
-    answer
+    ENGINE.with(|slot| {
+        let slot = slot.borrow();
+        let Some(engine) = slot.as_ref() else { return false };
+        let started = Instant::now();
+        let answer = Request::new(url, page, kind, method).map(|r| engine.check_network_request(&r).should_block()).unwrap_or(false);
+        let micros = started.elapsed().as_micros() as u64;
+        COUNTS.with(|c| {
+            let mut c = c.borrow_mut();
+            c.checked += 1;
+            c.blocked += answer as u64;
+            c.micros += micros;
+        });
+        answer
+    })
 }
 
 #[cfg(test)]
@@ -151,7 +151,7 @@ mod tests {
     use super::*;
 
     /// The engine compiles from the lists that travel with the program and answers the obvious cases. This is also
-    /// where the per-request cost is measured: the log line says how long one check takes on the build machine.
+    /// where the per-request cost is measured: the log line says what one check costs on the build machine.
     #[test]
     fn penyaring() {
         let dir = std::env::temp_dir().join(format!("mero-penyaring-{}", std::process::id()));
@@ -177,9 +177,11 @@ mod tests {
         let per = started.elapsed().as_micros() as f64 / n as f64;
         println!("penyaring: build {} ms, {:.2} us per check", build_ms, per);
         // The cached copy must load back, or every start pays the compile.
-        assert!(home(&dir).join("mesin.bin").is_file());
+        let cached = std::fs::read(home(&dir).join("mesin.bin")).expect("cache");
         let mut again = Engine::default();
-        assert!(again.deserialize(&std::fs::read(home(&dir).join("mesin.bin")).unwrap()).is_ok());
+        let started = Instant::now();
+        assert!(again.deserialize(&cached).is_ok());
+        println!("penyaring: cache loads in {} ms", started.elapsed().as_millis());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

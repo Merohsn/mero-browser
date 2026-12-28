@@ -783,7 +783,7 @@ impl App {
         // The host filter needs its lists unpacked and its engine compiled; both happen off this thread.
         crate::filter::set_on(set.host_filter);
         if set.host_filter {
-            crate::filter::start(dir.clone());
+            crate::filter::prepare(&dir);
         }
         engine::HOST_OFF.borrow_mut().extend(set.host_off.iter().cloned());
         let home = dir.clone();

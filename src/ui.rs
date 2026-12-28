@@ -2252,7 +2252,7 @@ impl App {
                     self.set.host_filter = !self.set.host_filter;
                     crate::filter::set_on(self.set.host_filter);
                     if self.set.host_filter {
-                        crate::filter::start(self.dir.clone());
+                        crate::filter::prepare(&self.dir);
                     }
                     // The engine registers the wide filter when a view is made, so the views are made again.
                     self.restart_engine();
