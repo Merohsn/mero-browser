@@ -268,6 +268,8 @@ pub enum Ev {
     ExportPass(PathBuf),
     /// Write the remembered form entries as a plain table.
     ExportFields(PathBuf),
+    /// Form entries read from a table, to be written into the store.
+    FieldsFile(PathBuf),
     /// The password typed for a vault, export or import.
     PassPhrase(String),
     Ext(ExtEv),
@@ -350,6 +352,7 @@ pub enum Modal {
     ExportHistory,
     ExportPass,
     ExportFields,
+    ImportFields,
     AskEngineRestart,
     RowMenu(usize),
     ExtMenu,
@@ -673,6 +676,8 @@ pub struct App {
     asked: Option<Instant>,
     /// Passwords waiting for the engine to be off.
     pass_in: Option<Vec<crate::passwords::Login>>,
+    /// Form entries waiting for the web engine to close, so they can be written into its store.
+    fields_in: Option<Vec<crate::passwords::Field>>,
     /// Zoom chosen for each site; sites at 100% are not listed.
     zooms: std::collections::BTreeMap<String, f64>,
     exts: Vec<ext::Ext>,
@@ -787,6 +792,7 @@ impl App {
             walls_all: false,
             history: if private { vec![] } else { load(&dir, "riwayat.json").unwrap_or_default() },
             pass_in: None,
+            fields_in: None,
             zooms: load(&dir, "zoom.json").unwrap_or_default(),
             dir,
             history_dirty: false,
@@ -1294,6 +1300,15 @@ impl App {
     pub(super) fn engine_off(&mut self) {
         if let Some(list) = self.pass_in.take() {
             self.add_passwords(list);
+        }
+        if let Some(list) = self.fields_in.take() {
+            let engine = self.dir.join("mesin");
+            let m = match crate::passwords::add_fields(&engine, &list) {
+                Some((done, 0)) => trf("{} isian formulir ditambahkan.", &[&done]),
+                Some((done, skipped)) => trf("{} isian formulir ditambahkan, {} tidak bisa ditulis ke mesin web.", &[&done, &skipped]),
+                None => tr("Isian formulir gagal disimpan.").into(),
+            };
+            self.modals.push(Modal::Msg(m));
         }
         if let Err(e) = self.start_env() {
             self.env_failed(&e);
@@ -2286,6 +2301,17 @@ impl App {
             Ev::ExportPass(f) => {
                 self.phrase = Some((f, true));
                 self.open_phrase();
+            }
+            Ev::FieldsFile(f) => {
+                let v = std::fs::read(&f).ok().map(|b| crate::passwords::fields_from_csv(&b)).unwrap_or_default();
+                if v.is_empty() {
+                    self.modals.push(Modal::Msg(tr("Tidak ada isian formulir di berkas itu.").into()));
+                } else if self.dl_running() {
+                    self.modals.push(Modal::Msg(tr("Tunggu unduhan selesai dulu, lalu coba lagi.").into()));
+                } else {
+                    self.fields_in = Some(v);
+                    self.restart_engine();
+                }
             }
             Ev::ExportFields(f) => {
                 let engine = self.dir.join("mesin");
@@ -3915,6 +3941,11 @@ fn run_modal(m: Modal) {
         Modal::ExportMarks => {
             if let Some(p) = crate::save_marks_as(MAIN.get()) {
                 dispatch(Ev::ExportMarks(p));
+            }
+        }
+        Modal::ImportFields => {
+            if let Some(p) = crate::pick_csv(MAIN.get()) {
+                dispatch(Ev::FieldsFile(p));
             }
         }
         Modal::ExportFields => {

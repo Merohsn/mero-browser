@@ -575,3 +575,9 @@ Ekspor isian formulir|Export form entries|تصدير بيانات النماذج
 Nama, email, alamat, dan isian yang diingat, sebagai berkas yang bisa dibaca|Names, emails, addresses and remembered fields, as a readable file|الأسماء والبريد والعناوين والحقول المحفوظة، في ملف مقروء
 {} isian formulir disimpan ke berkas.|{} form entries saved to a file.|تم حفظ {} من بيانات النماذج في ملف.
 Isian formulir tidak bisa dibaca dari profil ini.|The form entries could not be read from this profile.|تعذّرت قراءة بيانات النماذج من هذا الملف الشخصي.
+Impor isian formulir|Import form entries|استيراد بيانات النماذج
+Berkas CSV hasil ekspor dari menu di bawah ini|A CSV file from the export below|ملف CSV من التصدير أدناه
+{} isian formulir ditambahkan.|{} form entries added.|تمت إضافة {} من بيانات النماذج.
+{} isian formulir ditambahkan, {} tidak bisa ditulis ke mesin web.|{} form entries added, {} could not be written to the web engine.|تمت إضافة {} من بيانات النماذج، وتعذّرت كتابة {}.
+Isian formulir gagal disimpan.|The form entries could not be saved.|تعذّر حفظ بيانات النماذج.
+Tidak ada isian formulir di berkas itu.|There are no form entries in that file.|لا توجد بيانات نماذج في ذلك الملف.

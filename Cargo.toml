@@ -1,6 +1,6 @@
 [package]
 name = "merobrowser"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 description = "Mero Browser: a light web browser for Windows, written in Rust. Based on Madify (MIT)."
 repository = "https://github.com/Merohsn/mero-browser"

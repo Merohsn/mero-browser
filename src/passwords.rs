@@ -201,20 +201,175 @@ pub fn fields(engine: &Path) -> Option<(Vec<Field>, usize)> {
         ("name", "SELECT full_name FROM autofill_profile_names"),
         ("email", "SELECT email FROM autofill_profile_emails"),
         ("phone", "SELECT number FROM autofill_profile_phones"),
-        ("address", "SELECT street_address FROM autofill_profiles"),
-        ("address", "SELECT city FROM autofill_profiles"),
-        ("address", "SELECT state FROM autofill_profiles"),
-        ("address", "SELECT zipcode FROM autofill_profiles"),
-        ("address", "SELECT country_code FROM autofill_profiles"),
+        ("street_address", "SELECT street_address FROM autofill_profiles"),
+        ("city", "SELECT city FROM autofill_profiles"),
+        ("state", "SELECT state FROM autofill_profiles"),
+        ("zipcode", "SELECT zipcode FROM autofill_profiles"),
+        ("country_code", "SELECT country_code FROM autofill_profiles"),
     ] {
         for r in ask(sql, 1) {
             if let Some(v) = r.first().filter(|v| !v.trim().is_empty()) {
-                out.push(Field { kind: kind.into(), name: String::new(), value: v.clone() });
+                // An address row names its part, so it can be put back where it came from.
+                let (kind, name) = if sql.contains("autofill_profiles") { ("address", kind.to_string()) } else { (kind, String::new()) };
+                out.push(Field { kind: kind.into(), name, value: v.clone() });
             }
         }
     }
     let _ = std::fs::remove_file(&copy);
     Some((out, failed))
+}
+
+/// The rows of a form-entry table written by `fields_csv`.
+pub fn fields_from_csv(raw: &[u8]) -> Vec<Field> {
+    let text = String::from_utf8_lossy(raw);
+    let mut out = Vec::new();
+    for (i, r) in csv(text.trim_start_matches('\u{feff}')).into_iter().enumerate() {
+        if r.len() < 3 || r[2].trim().is_empty() {
+            continue;
+        }
+        if i == 0 && r[0].trim().eq_ignore_ascii_case("kind") {
+            continue;
+        }
+        out.push(Field { kind: r[0].trim().to_ascii_lowercase(), name: r[1].clone(), value: r[2].clone() });
+    }
+    out
+}
+
+/// A SQL text literal.
+fn text(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// A SQL blob literal.
+fn hex(b: &[u8]) -> String {
+    b.iter().fold(String::from("x'"), |s, b| s + &format!("{b:02x}")) + "'"
+}
+
+/// (name, must have a value, has a default) for each column of a table. Empty when the table is not there.
+fn columns(db: &Path, table: &str) -> Vec<(String, bool, bool)> {
+    let sql = format!("SELECT name, \"notnull\", dflt_value IS NOT NULL FROM pragma_table_info('{table}')");
+    crate::shell::query(db, &sql, 3)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.len() == 3 && !r[0].is_empty())
+        .map(|r| (r[0].clone(), r[1] == "1", r[2] == "1"))
+        .collect()
+}
+
+/// One row, into the columns this code knows. None when the table has a column that must have a value and this
+/// code does not know what belongs there: a table is skipped rather than filled with a guess.
+fn insert(db: &Path, table: &str, given: &[(&str, String)]) -> Option<()> {
+    let cols = columns(db, table);
+    if cols.is_empty() {
+        return None;
+    }
+    for (name, notnull, has_default) in &cols {
+        let known = given.iter().any(|(n, _)| n == name);
+        if *notnull && !has_default && !known {
+            return None;
+        }
+    }
+    let mut names = Vec::new();
+    let mut values = Vec::new();
+    for (n, v) in given {
+        if cols.iter().any(|(c, ..)| c == n) {
+            names.push(n.to_string());
+            values.push(v.clone());
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let sql = format!("INSERT OR IGNORE INTO {table} ({}) VALUES ({})", names.join(","), values.join(","));
+    crate::shell::query(db, &sql, 0).map(|_| ())
+}
+
+/// Write form entries back into the engine's store. Returns how many rows were written and how many were skipped
+/// because their table could not be mapped. Nothing is guessed at: a table with a column this code does not know
+/// is left alone.
+pub fn add_fields(engine: &Path, list: &[Field]) -> Option<(usize, usize)> {
+    use windows::Win32::Security::Cryptography::*;
+    let file = engine.join("Default").join("Web Data");
+    if !file.exists() {
+        return None;
+    }
+    let key = key(engine)?;
+    let mut raw = [0u8; 16];
+    unsafe { BCryptGenRandom(None, &mut raw, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok()? };
+    let guid = raw.iter().fold(String::new(), |s, b| s + &format!("{b:02x}"));
+    let now = (crate::store::now() + 11_644_473_600) * 1_000_000;
+    let mut done = 0;
+    let mut skipped = 0;
+    for f in list.iter().filter(|f| f.kind == "field") {
+        if f.name.is_empty() {
+            skipped += 1;
+            continue;
+        }
+        let wrote = seal(&key, f.value.as_bytes()).and_then(|b| {
+            insert(
+                &file,
+                "autofill",
+                &[
+                    ("name", text(&f.name)),
+                    ("value", hex(&b)),
+                    ("value_lower", text(&f.value.to_lowercase())),
+                    ("date_created", now.to_string()),
+                    ("date_last_used", "0".into()),
+                    ("count", "1".into()),
+                ],
+            )
+        });
+        match wrote {
+            Some(()) => done += 1,
+            None => skipped += 1,
+        }
+    }
+    // The name, email, phone and address rows hang off one profile row, so that row goes in first.
+    let part = |k: &str| list.iter().find(|f| f.kind == "address" && f.name == k).map(|f| f.value.clone()).unwrap_or_default();
+    let profile = insert(
+        &file,
+        "autofill_profiles",
+        &[
+            ("guid", text(&guid)),
+            ("company_name", text("")),
+            ("street_address", text(&part("street_address"))),
+            ("dependent_locality", text("")),
+            ("city", text(&part("city"))),
+            ("state", text(&part("state"))),
+            ("zipcode", text(&part("zipcode"))),
+            ("sorting_code", text("")),
+            ("country_code", text(&part("country_code"))),
+            ("use_count", "0".into()),
+            ("use_date", "0".into()),
+            ("date_modified", now.to_string()),
+            ("language_code", text("")),
+            ("label", text("")),
+            ("initial_company_name", text("")),
+        ],
+    )
+    .is_some();
+    for f in list.iter().filter(|f| f.kind != "field" && f.kind != "address") {
+        let wrote = profile
+            && match f.kind.as_str() {
+                "name" => insert(&file, "autofill_profile_names", &[("guid", text(&guid)), ("full_name", text(&f.value))]),
+                "email" => insert(&file, "autofill_profile_emails", &[("guid", text(&guid)), ("email", text(&f.value))]),
+                "phone" => insert(&file, "autofill_profile_phones", &[("guid", text(&guid)), ("number", text(&f.value))]),
+                _ => None,
+            }
+            .is_some();
+        match wrote {
+            true => done += 1,
+            false => skipped += 1,
+        }
+    }
+    // Address parts travel in the profile row above; each one counts once it is in.
+    let parts = list.iter().filter(|f| f.kind == "address").count();
+    if profile {
+        done += parts;
+    } else {
+        skipped += parts;
+    }
+    Some((done, skipped))
 }
 
 /// The form entries as a plain readable table: kind, name, value.
