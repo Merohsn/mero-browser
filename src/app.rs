@@ -264,6 +264,10 @@ pub enum Ev {
     ExportMarks(PathBuf),
     /// Write the history as a CSV table.
     ExportHistory(PathBuf),
+    /// Write the saved passwords as an encrypted vault.
+    ExportPass(PathBuf),
+    /// The password typed for a vault, export or import.
+    PassPhrase(String),
     Ext(ExtEv),
     ExtMsg,
     /// A `.crx` package was caught among the downloads: install it as an extension.
@@ -342,6 +346,7 @@ pub enum Modal {
     AskPass(Vec<crate::passwords::Login>, usize),
     ExportMarks,
     ExportHistory,
+    ExportPass,
     AskEngineRestart,
     RowMenu(usize),
     ExtMenu,
@@ -654,6 +659,8 @@ pub struct App {
     sync_hash: u64,
     /// 0 idle, 1 syncing, 2 finished, 3 failed.
     sync_state: u8,
+    /// The vault file waiting for its password, and whether it is an export.
+    phrase: Option<(PathBuf, bool)>,
     /// When the last periodic sync ran. None = run it on the next tick.
     last_sync: Option<Instant>,
     /// The new version on offer, and whether its installer is being downloaded.
@@ -855,6 +862,7 @@ impl App {
             synced_at: 0,
             sync_hash: 0,
             sync_state: 0,
+            phrase: None,
             last_sync: None,
             news: None,
             fetching: false,
@@ -2261,10 +2269,43 @@ impl App {
             }
             Ev::Import(f) => self.import(&f),
             Ev::ImportFile => self.modals.push(Modal::ImportFile),
-            Ev::PassFile(f) => match std::fs::read(&f).ok().and_then(|b| crate::passwords::read(&b)) {
-                Some((v, skipped)) if !v.is_empty() => self.modals.push(Modal::AskPass(v, skipped)),
-                _ => self.modals.push(Modal::Msg(tr("Tidak ada kata sandi situs di berkas itu. Pakai berkas CSV hasil ekspor kata sandi dari browser atau pengelola kata sandi.").into())),
+            Ev::PassFile(f) => match std::fs::read(&f).ok() {
+                // A vault written by this app: the password comes first.
+                Some(raw) if crate::passwords::is_vault(&raw) => {
+                    self.phrase = Some((f, false));
+                    self.open_phrase();
+                }
+                raw => match raw.and_then(|b| crate::passwords::read(&b)) {
+                    Some((v, skipped)) if !v.is_empty() => self.modals.push(Modal::AskPass(v, skipped)),
+                    _ => self.modals.push(Modal::Msg(tr("Tidak ada kata sandi situs di berkas itu. Pakai berkas CSV hasil ekspor kata sandi dari browser atau pengelola kata sandi.").into())),
+                },
             },
+            Ev::ExportPass(f) => {
+                self.phrase = Some((f, true));
+                self.open_phrase();
+            }
+            Ev::PassPhrase(text) => {
+                let Some((path, export)) = self.phrase.take() else { return };
+                if export {
+                    let engine = self.dir.join("mesin");
+                    let m = match crate::passwords::saved(&engine) {
+                        Some((list, _)) if !list.is_empty() => match crate::passwords::vault(&list, &text) {
+                            Some(bytes) => match std::fs::write(&path, bytes) {
+                                Ok(_) => trf("{} kata sandi disimpan, terenkripsi dengan kata sandi itu.", &[&list.len()]),
+                                Err(e) => format!("{}\n\n{e}", tr("Kata sandi tidak bisa dibaca dari berkas itu.")),
+                            },
+                            None => tr("Kata sandi tidak bisa dibaca dari berkas itu.").into(),
+                        },
+                        _ => tr("Tidak ada kata sandi tersimpan di profil ini.").into(),
+                    };
+                    self.modals.push(Modal::Msg(m));
+                } else {
+                    match std::fs::read(&path).ok().and_then(|b| crate::passwords::unvault(&b, &text)) {
+                        Some(v) if !v.is_empty() => self.modals.push(Modal::AskPass(v, 0)),
+                        _ => self.modals.push(Modal::Msg(tr("Berkas kata sandi itu tidak bisa dibuka. Periksa kata sandinya.").into())),
+                    }
+                }
+            }
             Ev::PassGo(v) => {
                 if self.dl_running() {
                     self.modals.push(Modal::Msg(tr("Tunggu unduhan selesai dulu, lalu coba lagi.").into()));
@@ -3860,6 +3901,11 @@ fn run_modal(m: Modal) {
         Modal::ExportMarks => {
             if let Some(p) = crate::save_marks_as(MAIN.get()) {
                 dispatch(Ev::ExportMarks(p));
+            }
+        }
+        Modal::ExportPass => {
+            if let Some(p) = crate::save_pass_as(MAIN.get()) {
+                dispatch(Ev::ExportPass(p));
             }
         }
         Modal::ExportHistory => {

@@ -13,6 +13,8 @@ const SEARCH_MAX: usize = 20;
 pub(super) const AWAKE_MAX: usize = 100;
 pub(super) const FOLDER_NAME: u8 = 253;
 pub(super) const MARK_NAME: u8 = 251;
+/// The password prompt for an encrypted vault file.
+pub(super) const PASS_PHRASE: u8 = 252;
 /// This much of a folder shows in its menu; the rest is on the Bookmarks page.
 const FOLDER_SHOW: usize = 14;
 
@@ -1727,6 +1729,7 @@ impl App {
                 self.set_button(c, f, "Impor bookmark dan riwayat", "Dari browser lain di komputer ini, atau dari berkas HTML atau CSV", "Impor", 9, false);
                 if !self.private {
                     self.set_button(c, f, "Impor kata sandi", "Berkas CSV hasil ekspor dari browser atau pengelola kata sandi lain", "Impor", 15, false);
+                    self.set_button(c, f, "Ekspor kata sandi", "Hanya terenkripsi, dengan kata sandi yang kamu tentukan", "Ekspor", 21, false);
                 }
                 self.set_button(c, f, "Ekspor bookmark", "Berkas HTML yang bisa dibuka browser lain", "Ekspor", 10, false);
                 self.set_button(c, f, "Ekspor riwayat", "Berkas CSV yang bisa dibuka di Excel atau Google Sheets", "Ekspor", 20, false);
@@ -2257,6 +2260,7 @@ impl App {
                 14 => self.modals.push(Modal::DownloadDir),
                 10 => self.modals.push(Modal::ExportMarks),
                 20 => self.modals.push(Modal::ExportHistory),
+                21 => self.modals.push(Modal::ExportPass),
                 18 => self.walls_all = !self.walls_all,
                 19 => self.modals.push(Modal::PickImage),
                 17 => {
@@ -3048,6 +3052,29 @@ impl App {
         self.open_name(group, &name);
     }
 
+    /// Dialog for the password of an encrypted vault file. The box hides what is typed.
+    pub(super) fn open_phrase(&mut self) {
+        let (w, h) = (self.s(430), self.s(156));
+        let mut r = RECT::default();
+        let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
+        let p = POINT { x: (r.left + r.right - w) / 2, y: (r.top + r.bottom - h) / 2 };
+        let inst = HINSTANCE(unsafe { GetWindowLongPtrW(self.menu, GWLP_HINSTANCE) } as *mut _);
+        let edit = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0), w!("EDIT"), None,
+                WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32 | 0x20), // 0x20 = ES_PASSWORD
+                self.s(20), self.s(50), w - self.s(40), self.s(30),
+                Some(self.menu), None, Some(inst), None,
+            ).unwrap_or_default()
+        };
+        unsafe {
+            let _ = SendMessageW(edit, WM_SETFONT, Some(WPARAM(self.fonts.ui.0 .0 as usize)), Some(LPARAM(1)));
+        }
+        crate::edit_side(edit);
+        self.show_pop(Pop { kind: Kind::Rename { edit, group: PASS_PHRASE }, sel: 1, tag: 0, w, h, small: None }, p);
+        let _ = unsafe { SetFocus(Some(edit)) };
+    }
+
     /// Dialog with one input box: a group, profile, or bookmark folder name, depending on the marker.
     pub(super) fn open_name(&mut self, group: u8, text: &str) {
         let (w, h) = (self.s(430), self.s(156));
@@ -3364,7 +3391,9 @@ impl App {
             let (ed, g) = (*edit, *group);
             if at == 1 {
                 let name = win_text(ed);
-                if g == PROFILE_NEW {
+                if g == PASS_PHRASE {
+                    dispatch(Ev::PassPhrase(name));
+                } else if g == PROFILE_NEW {
                     let clean = crate::store::clean_profile(&name);
                     if !clean.is_empty() && clean != "default" {
                         self.switch_profile(&clean);
@@ -3628,6 +3657,7 @@ impl App {
                     MARK_NAME => (tr("Ganti nama bookmark"), tr("Nama"), tr("Simpan")),
                     FOLDER_NEW => (tr("Folder baru"), tr("Nama folder"), tr("Buat")),
                     FOLDER_NAME => (tr("Ganti nama folder"), tr("Nama folder"), tr("Simpan")),
+                    PASS_PHRASE => (tr("Ekspor kata sandi"), tr("Kata sandi berkas"), tr("Lanjut")),
                     _ => (tr("Ganti nama grup"), tr("Nama grup"), tr("Simpan")),
                 };
                 c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);

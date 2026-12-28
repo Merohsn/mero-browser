@@ -90,37 +90,203 @@ pub fn read(raw: &[u8]) -> Option<(Vec<Login>, usize)> {
 fn seal(key: &[u8], text: &[u8]) -> Option<Vec<u8>> {
     use windows::Win32::Security::Cryptography::*;
     let mut nonce = [0u8; 12];
+    unsafe { BCryptGenRandom(None, &mut nonce, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok()? };
+    Some([b"v10".as_slice(), &nonce, &gcm(key, &nonce, text)?].concat())
+}
+
+/// The key that seals this profile's passwords: the engine's Local State, unwrapped with DPAPI for this Windows
+/// account.
+fn key(engine: &Path) -> Option<[u8; 32]> {
+    let state: serde_json::Value = serde_json::from_slice(&std::fs::read(engine.join("Local State")).ok()?).ok()?;
+    let raw = crate::crx::unb64(state["os_crypt"]["encrypted_key"].as_str()?)?;
+    let key = crate::store::unprotect(raw.strip_prefix(b"DPAPI")?)?;
+    key.try_into().ok()
+}
+
+/// AES-256-GCM: ciphertext with the tag after it.
+fn gcm(key: &[u8], nonce: &[u8], text: &[u8]) -> Option<Vec<u8>> {
+    use windows::Win32::Security::Cryptography::*;
     let mut tag = [0u8; 16];
     let mut out = vec![0u8; text.len()];
     unsafe {
-        BCryptGenRandom(None, &mut nonce, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok()?;
         let mut k = BCRYPT_KEY_HANDLE::default();
         BCryptGenerateSymmetricKey(BCRYPT_AES_GCM_ALG_HANDLE, &mut k, None, key, 0).ok().ok()?;
+        let mut n = [0u8; 12];
+        n.copy_from_slice(nonce);
         let info = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
             cbSize: size_of::<BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO>() as u32,
             dwInfoVersion: 1,
-            pbNonce: nonce.as_mut_ptr(),
+            pbNonce: n.as_mut_ptr(),
             cbNonce: 12,
             pbTag: tag.as_mut_ptr(),
             cbTag: 16,
             ..Default::default()
         };
-        let mut n = 0;
-        let r = BCryptEncrypt(k, Some(text), Some(&info as *const _ as *const _), None, Some(&mut out), &mut n, BCRYPT_FLAGS(0));
+        let mut wrote = 0;
+        let r = BCryptEncrypt(k, Some(text), Some(&info as *const _ as *const _), None, Some(&mut out), &mut wrote, BCRYPT_FLAGS(0));
         let _ = BCryptDestroyKey(k);
         r.ok().ok()?;
     }
-    Some([b"v10".as_slice(), &nonce, &out, &tag].concat())
+    Some([out, tag.to_vec()].concat())
+}
+
+/// The reverse of `gcm`; None when the tag does not match, so a wrong key never yields text.
+fn gcm_open(key: &[u8], nonce: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    use windows::Win32::Security::Cryptography::*;
+    if sealed.len() < 16 {
+        return None;
+    }
+    let (body, tag) = sealed.split_at(sealed.len() - 16);
+    let mut tag = tag.to_vec();
+    let mut n = [0u8; 12];
+    n.copy_from_slice(nonce);
+    let mut out = vec![0u8; body.len()];
+    unsafe {
+        let mut k = BCRYPT_KEY_HANDLE::default();
+        BCryptGenerateSymmetricKey(BCRYPT_AES_GCM_ALG_HANDLE, &mut k, None, key, 0).ok().ok()?;
+        let info = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
+            cbSize: size_of::<BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO>() as u32,
+            dwInfoVersion: 1,
+            pbNonce: n.as_mut_ptr(),
+            cbNonce: 12,
+            pbTag: tag.as_mut_ptr(),
+            cbTag: 16,
+            ..Default::default()
+        };
+        let mut wrote = 0;
+        let r = BCryptDecrypt(k, Some(body), Some(&info as *const _ as *const _), None, Some(&mut out), &mut wrote, BCRYPT_FLAGS(0));
+        let _ = BCryptDestroyKey(k);
+        r.ok().ok()?;
+        out.truncate(wrote as usize);
+    }
+    Some(out)
+}
+
+/// The passwords saved in this profile, and how many could not be opened (a newer engine format).
+/// The engine keeps the database open, so a copy is read instead.
+pub fn saved(engine: &Path) -> Option<(Vec<Login>, usize)> {
+    let file = engine.join("Default").join("Login Data");
+    if !file.exists() {
+        return None;
+    }
+    let key = key(engine)?;
+    let copy = std::env::temp_dir().join(format!("mero-sandi-{}.db", std::process::id()));
+    std::fs::copy(&file, &copy).ok()?;
+    let rows = crate::shell::query(
+        &copy,
+        "SELECT origin_url, username_value, hex(password_value) FROM logins WHERE blacklisted_by_user = 0 ORDER BY origin_url",
+        3,
+    );
+    let _ = std::fs::remove_file(&copy);
+    let (mut out, mut failed) = (Vec::new(), 0);
+    for row in rows.unwrap_or_default() {
+        let hex = row.get(2).map(String::as_str).unwrap_or("");
+        let blob: Option<Vec<u8>> = (0..hex.len() / 2).map(|i| u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
+        // "v10" then the nonce; anything else (a newer, app-bound format) is counted, never guessed at.
+        let pass = blob
+            .as_deref()
+            .filter(|b| b.starts_with(b"v10") && b.len() > 15)
+            .and_then(|b| gcm_open(&key, &b[3..15], &b[15..]))
+            .and_then(|p| String::from_utf8(p).ok());
+        match pass {
+            Some(pass) => out.push(Login { site: row[0].clone(), user: row[1].clone(), pass }),
+            None => failed += 1,
+        }
+    }
+    Some((out, failed))
+}
+
+/// The logins as a CSV table, the shape Chrome, Edge and Firefox export, so it imports anywhere.
+fn table(list: &[Login]) -> String {
+    let cell = |s: &str| if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
+    let mut out = String::from("name,url,username,password\r\n");
+    for l in list {
+        let name = crate::store::host_of(&l.site);
+        out.push_str(&format!("{},{},{},{}\r\n", cell(name), cell(&l.site), cell(&l.user), cell(&l.pass)));
+    }
+    out
+}
+
+/// PBKDF2-HMAC-SHA256 through the system library, so no new dependency and no hand-written crypto.
+fn derive(phrase: &[u8], salt: &[u8], rounds: u64) -> Option<[u8; 32]> {
+    use std::ffi::c_void;
+    use windows::core::s;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    let lib = unsafe { LoadLibraryExW(w!("bcrypt.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.ok()?;
+    type Open = unsafe extern "system" fn(*mut *mut c_void, *const u16, *const u16, u32) -> i32;
+    type Derive = unsafe extern "system" fn(*mut c_void, *const u8, u32, *const u8, u32, u64, *mut u8, u32, u32) -> i32;
+    type Close = unsafe extern "system" fn(*mut c_void) -> i32;
+    let open: Open = unsafe { std::mem::transmute(GetProcAddress(lib, s!("BCryptOpenAlgorithmProvider"))?) };
+    let kdf: Derive = unsafe { std::mem::transmute(GetProcAddress(lib, s!("BCryptDeriveKeyPBKDF2"))?) };
+    let close: Close = unsafe { std::mem::transmute(GetProcAddress(lib, s!("BCryptCloseAlgorithmProvider"))?) };
+    let mut h = std::ptr::null_mut();
+    // BCRYPT_SHA256_ALGORITHM with BCRYPT_ALG_HANDLE_HMAC_FLAG (0x8).
+    if unsafe { open(&mut h, w!("SHA256").as_ptr(), std::ptr::null(), 0x8) } != 0 {
+        return None;
+    }
+    let mut key = [0u8; 32];
+    let r = unsafe { kdf(h, phrase.as_ptr(), phrase.len() as u32, salt.as_ptr(), salt.len() as u32, rounds, key.as_mut_ptr(), 32, 0) };
+    let _ = unsafe { close(h) };
+    (r == 0).then_some(key)
+}
+
+/// A vault file: a small readable header, then the CSV table sealed with a key derived from the password.
+/// Nothing in it is plaintext except the format name and the parameters.
+pub fn vault(list: &[Login], phrase: &str) -> Option<Vec<u8>> {
+    use windows::Win32::Security::Cryptography::*;
+    const ROUNDS: u64 = 600_000;
+    let (mut salt, mut nonce) = ([0u8; 16], [0u8; 12]);
+    unsafe {
+        BCryptGenRandom(None, &mut salt, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok()?;
+        BCryptGenRandom(None, &mut nonce, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok()?;
+    }
+    let key = derive(phrase.as_bytes(), &salt, ROUNDS)?;
+    let sealed = gcm(&key, &nonce, table(list).as_bytes())?;
+    Some(
+        format!(
+            "Mero Browser passwords\nformat 1\nkdf pbkdf2-sha256 {ROUNDS}\nsalt {}\nnonce {}\ndata {}\n",
+            crate::crx::b64(&salt),
+            crate::crx::b64(&nonce),
+            crate::crx::b64(&sealed)
+        )
+        .into_bytes(),
+    )
+}
+
+/// The logins in a vault file written by `vault`. None when the password is wrong or the file is not one.
+pub fn unvault(raw: &[u8], phrase: &str) -> Option<Vec<Login>> {
+    let text = String::from_utf8_lossy(raw);
+    let mut rounds = 0u64;
+    let (mut salt, mut nonce, mut data) = (Vec::new(), Vec::new(), Vec::new());
+    for line in text.lines() {
+        let (k, v) = line.split_once(' ').unwrap_or((line, ""));
+        match k {
+            "kdf" => rounds = v.split_whitespace().last()?.parse().ok()?,
+            "salt" => salt = crate::crx::unb64(v.trim())?,
+            "nonce" => nonce = crate::crx::unb64(v.trim())?,
+            "data" => data = crate::crx::unb64(v.trim())?,
+            _ => {}
+        }
+    }
+    if rounds == 0 || salt.len() != 16 || nonce.len() != 12 || data.is_empty() {
+        return None;
+    }
+    let key = derive(phrase.as_bytes(), &salt, rounds)?;
+    let plain = gcm_open(&key, &nonce, &data)?;
+    read(&plain).map(|(list, _)| list)
+}
+
+/// True when the file is a vault written by `vault`.
+pub fn is_vault(raw: &[u8]) -> bool {
+    raw.starts_with(b"Mero Browser passwords")
 }
 
 /// Add the passwords to the profile in `engine` (the `EBWebView` folder). A login that is already there keeps its
 /// password. Returns how many were added; None when the store cannot be used.
 pub fn add(engine: &Path, list: &[Login]) -> Option<usize> {
     let file = engine.join("Default").join("Login Data");
-    let state: serde_json::Value = serde_json::from_slice(&std::fs::read(engine.join("Local State")).ok()?).ok()?;
-    let key = crate::crx::unb64(state["os_crypt"]["encrypted_key"].as_str()?)?;
-    let key = crate::store::unprotect(key.strip_prefix(b"DPAPI")?)?;
-    if key.len() != 32 || !file.exists() {
+    let key = key(engine)?;
+    if !file.exists() {
         return None;
     }
     // Everything is passed as hexadecimal, so no text from the file can end up as part of the command.
