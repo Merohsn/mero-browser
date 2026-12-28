@@ -149,6 +149,8 @@ const KEY: u8 = 17;
 const SCALE: u8 = 13;
 /// How the vertical tabs open.
 const SIDE: u8 = 18;
+/// Put the filter back on one of the excluded sites.
+const SITEDEL: u8 = 19;
 
 const SCALES: [u32; 5] = [90, 100, 110, 125, 150];
 const SLEEPS: [u64; 4] = [15, 30, 60, 300];
@@ -1444,6 +1446,20 @@ impl App {
         }
     }
 
+    /// One site the filter leaves alone, with the button that puts it back.
+    fn set_site_row(&mut self, c: &Canvas, f: &mut Flow, site: &str, i: usize) {
+        let sub = "Iklan muncul lagi di situs ini";
+        let label = "Hapus";
+        if self.want(f, &[site, sub, label]) {
+            let r = self.next(c, f, self.s(60));
+            let bw = c.text_width(tr(label), &self.fonts.semi) + self.s(40);
+            let right = r.right - self.s(18);
+            self.row_card(c, r, site, sub, right - bw, 0.0);
+            let cy = (r.top + r.bottom) / 2;
+            self.pill(c, rect(right - bw, cy - self.s(18), bw, self.s(36)), "", label, Hit::Set(SITEDEL, i as u8), false);
+        }
+    }
+
     fn set_button(&mut self, c: &Canvas, f: &mut Flow, title: &str, sub: &str, label: &str, id: u8, main: bool) {
         if self.want(f, &[title, sub, label]) {
             let r = self.next(c, f, self.s(60));
@@ -1684,6 +1700,16 @@ impl App {
                     tr("Aturan uBlock Origin dijalankan oleh Mero Browser sendiri, bukan oleh mesin web").to_string()
                 };
                 self.set_toggle(c, f, "Penyaring di host", &sub, 19);
+                if self.set.host_filter && !self.set.host_off.is_empty() {
+                    self.set_note(c, f, "Situs yang dikecualikan", "Penyaring tidak berjalan di situs ini");
+                    let sites = self.set.host_off.clone();
+                    for (i, site) in sites.iter().enumerate().take(8) {
+                        self.set_site_row(c, f, site, i);
+                    }
+                    if sites.len() > 8 {
+                        self.set_note(c, f, &trf("{} situs lain", &[&(sites.len() - 8)]), "Hapus satu per satu dari daftar ini");
+                    }
+                }
                 self.set_toggle(c, f, "Tahan video otomatis", "Video dan suara menunggu sampai kamu mengeklik halamannya", 12);
                 self.set_toggle(c, f, "Notifikasi Windows", "Pesan dari situs yang kamu izinkan, unduhan selesai, dan versi baru", 17);
                 self.set_button(c, f, "Riwayat", &trf("{} halaman tersimpan di komputer ini", &[&self.history.len()]), "Hapus riwayat", 0, false);
@@ -2291,6 +2317,12 @@ impl App {
                 18 => self.set.no_complete = !self.set.no_complete,
                 _ => self.set.updates = !self.set.updates,
             },
+            SITEDEL if (i as usize) < self.set.host_off.len() => {
+                self.set.host_off.remove(i as usize);
+                crate::filter::set_off(&self.set.host_off);
+                self.save_settings();
+            }
+            SITEDEL => {}
             _ => match i {
                 0 => self.modals.push(Modal::ConfirmClearHistory),
                 1 => self.modals.push(Modal::ConfirmClearData),
@@ -2538,6 +2570,15 @@ impl App {
                         foot("\u{E713}", "Pengaturan", Ev::Cmd(Cmd::Settings)),
                         foot("\u{E7E8}", "Keluar", Ev::Cmd(Cmd::Quit)),
                     ];
+                    // The filter can be turned off for the site in front of the user, and back on again.
+                    if crate::filter::on() && t.page == Page::Web {
+                        if let Some(site) = crate::store::site_of(&t.url) {
+                            let off = crate::store::on_site(std::slice::from_ref(&site), &t.url);
+                            let text = if off { "Nyalakan penyaring di situs ini" } else { "Matikan penyaring di situs ini" };
+                            let at = v.iter().position(|i| i.look == Look::Row).unwrap_or(v.len());
+                            v.insert(at, Item { look: Look::Half, ..item("\u{EA18}", text, "", Some(Ev::HostSite(t.id))) });
+                        }
+                    }
                     self.widen(&mut v, 318);
                     self.open_menu(v, 318, 1, Some(Hit::Menu));
                 }

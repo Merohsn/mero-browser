@@ -52,6 +52,15 @@ pub fn ready() -> bool {
     ENGINE.with(|e| e.borrow().is_some())
 }
 
+/// The sites the filter leaves alone. It is read for every request, so a change shows after a reload.
+pub fn set_off(list: &[String]) {
+    crate::engine::HOST_OFF.with(|o| {
+        let mut o = o.borrow_mut();
+        o.clear();
+        o.extend(list.iter().cloned());
+    });
+}
+
 pub fn counts() -> Counts {
     COUNTS.with(|c| *c.borrow())
 }

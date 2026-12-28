@@ -167,6 +167,8 @@ pub enum Ev {
     CloseSide(u64, bool),
     Duplicate(u64),
     Mute(u64),
+    /// Turn the host filter off for this tab's site, or back on.
+    HostSite(u64),
     Pin(u64),
     Group(u64, u8),
     GroupMenu(u64),
@@ -785,7 +787,7 @@ impl App {
         if set.host_filter {
             crate::filter::prepare(&dir);
         }
-        engine::HOST_OFF.with(|o| o.borrow_mut().extend(set.host_off.iter().cloned()));
+        crate::filter::set_off(&set.host_off);
         let home = dir.clone();
         let blocker = Some(std::thread::spawn(move || crate::blocker::prepare(&home)));
         engine::STILL.set(set.no_autoplay);
@@ -2157,6 +2159,25 @@ impl App {
                     t.muted = !t.muted;
                     if let Some(v) = &t.view {
                         v.mute(t.muted);
+                    }
+                }
+            }
+            Ev::HostSite(id) => {
+                if let Some(i) = self.index(id) {
+                    let url = self.tabs[i].url.clone();
+                    if let Some(site) = crate::store::site_of(&url) {
+                        let off = crate::store::on_site(&self.set.host_off, &url);
+                        // An entry that already covers this address goes, so the list never holds two rules for one site.
+                        self.set.host_off.retain(|s| !crate::store::on_site(std::slice::from_ref(s), &url));
+                        if !off {
+                            self.set.host_off.push(site);
+                        }
+                        crate::filter::set_off(&self.set.host_off);
+                        self.save_settings();
+                        // The page in front of the user is loaded again, so the change is visible straight away.
+                        if let Some(v) = &self.tabs[i].view {
+                            v.reload();
+                        }
                     }
                 }
             }

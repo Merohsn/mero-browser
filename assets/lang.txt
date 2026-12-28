@@ -603,3 +603,10 @@ Belum ada vault KeePass. Pilih berkasnya dulu di Pengaturan.|There is no KeePass
 Penyaring di host|Filter in the browser|المرشّح داخل المتصفح
 Aturan uBlock Origin dijalankan oleh Mero Browser sendiri, bukan oleh mesin web|uBlock Origin rules are run by Mero Browser itself, not by the web engine|تُنفَّذ قواعد uBlock Origin بواسطة Mero Browser نفسه، لا بواسطة محرك الويب
 {} permintaan diperiksa, {} diblokir, {} milidetik per permintaan|{} requests checked, {} blocked, {} ms per request|تم فحص {} طلبًا، وحجب {}، و{} مللي ثانية لكل طلب
+Iklan muncul lagi di situs ini|Ads come back on this site|تعود الإعلانات في هذا الموقع
+Matikan penyaring di situs ini|Turn the filter off on this site|أوقف المرشّح في هذا الموقع
+Nyalakan penyaring di situs ini|Turn the filter on for this site|شغّل المرشّح في هذا الموقع
+Situs yang dikecualikan|Sites the filter leaves alone|مواقع يُستثنى منها المرشّح
+Penyaring tidak berjalan di situs ini|The filter does not run on these sites|المرشّح لا يعمل في هذه المواقع
+{} situs lain|{} more sites|{} مواقع أخرى
+Hapus satu per satu dari daftar ini|Delete them one by one from this list|احذفها واحدًا واحدًا من هذه القائمة
