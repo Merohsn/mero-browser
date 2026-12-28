@@ -464,7 +464,6 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             if (0x20..0xd800).contains(&c) && c != 0x7f {
                 dispatch(Ev::TypeChar(c));
             }
-            LRESULT(0)
         }
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
