@@ -36,7 +36,7 @@ const fn act(id: &'static str, label: &'static str, cmd: Cmd, main: u32, also: &
     Act { id, label, cmd, main, also }
 }
 
-pub const ACTS: [Act; 22] = [
+pub const ACTS: [Act; 23] = [
     act("new-tab", "Tab baru", Cmd::NewTab, ctrl(VK_T), &[ctrl(VK_N)]),
     act("ember", "Tab Bara", Cmd::Burn, ctrl_shift(VK_E), &[]),
     act("close-tab", "Tutup tab", Cmd::CloseTab, ctrl(VK_W), &[ctrl(VK_F4)]),
