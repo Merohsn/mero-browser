@@ -3797,7 +3797,7 @@ impl App {
         }
         let Some(h) = h else { return };
         match h {
-            Hit::Tab(_) | Hit::Omni | Hit::Seek | Hit::Bar => {}
+            Hit::Tab(_) | Hit::Omni | Hit::Seek | Hit::Bar | Hit::KdbxFill => {}
             Hit::SeekClear => self.handle(Ev::SeekClear),
             Hit::TabClose(id) => {
                 if let Some(i) = self.index(id) {

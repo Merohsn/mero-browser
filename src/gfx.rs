@@ -1,6 +1,7 @@
 //! A thin wrapper around GDI/GDI+ for drawing the interface without HTML.
 use crate::lang::rtl;
 use std::ptr::null_mut;
+use std::rc::Rc;
 use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::Graphics::Gdi::*;
@@ -59,14 +60,27 @@ impl Image {
 }
 
 /// The product mark: his artwork at the sizes where the drawing reads, the M alone below that.
-fn logo_image(size: i32) -> Option<&'static Image> {
-    use std::sync::OnceLock;
-    static FULL: OnceLock<Option<Image>> = OnceLock::new();
-    static MARK: OnceLock<Option<Image>> = OnceLock::new();
-    let full = FULL.get_or_init(|| Image::from_bytes(include_bytes!("../assets/logo.png")));
-    let mark = MARK.get_or_init(|| Image::from_bytes(include_bytes!("../assets/logo-m.png")));
+fn logo_image(size: i32) -> Option<Rc<Image>> {
+    use std::cell::RefCell;
+    use std::thread::LocalKey;
+    thread_local! {
+        static FULL: RefCell<Option<Rc<Image>>> = const { RefCell::new(None) };
+        static MARK: RefCell<Option<Rc<Image>>> = const { RefCell::new(None) };
+    }
+    // GDI+ bitmaps are not shareable across threads, so each thread keeps its own copy; painting is one thread.
+    fn pick(slot: &'static LocalKey<RefCell<Option<Rc<Image>>>>, raw: &'static [u8]) -> Option<Rc<Image>> {
+        slot.with(|c| {
+            let empty = c.borrow().is_none();
+            if empty {
+                *c.borrow_mut() = Image::from_bytes(raw).map(Rc::new);
+            }
+            c.borrow().clone()
+        })
+    }
+    let full = || pick(&FULL, include_bytes!("../assets/logo.png"));
+    let mark = || pick(&MARK, include_bytes!("../assets/logo-m.png"));
     // Under 40 px the globe and the arrow turn to mush; the M alone still reads.
-    if size < 40 { mark.as_ref().or(full.as_ref()) } else { full.as_ref().or(mark.as_ref()) }
+    if size < 40 { mark().or_else(full) } else { full().or_else(mark) }
 }
 
 /// Only for small icons: the visible part is almost entirely dark.
@@ -448,7 +462,7 @@ impl Canvas {
     /// The placeholder mark: a plain letter M on a rounded tile. Replaced by the owner's own artwork when it arrives.
     pub fn logo(&self, x: i32, y: i32, size: i32) {
         if let Some(img) = logo_image(size) {
-            self.image(img, &rect(x, y, size, size));
+            self.image(&img, &rect(x, y, size, size));
         }
     }
 
