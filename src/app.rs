@@ -516,8 +516,9 @@ impl Tab {
 #[derive(Clone, Copy)]
 struct Colors { bar: u32, field: u32, text: u32, dim: u32, hover: u32, page: u32 }
 
-/// Colors of the bar, cards, and background for one theme: a neutral base mixed with the theme's own color. Light
-/// mode is deliberately soft gray instead of white, so that it does not glare.
+/// Colors of the bar, cards, and background for one theme: a neutral base mixed with the theme's own color. In light
+/// mode the page itself is white, as he asked for; the bar and the cards keep their tint so that the parts of the
+/// window stay apart.
 fn colors(theme: usize, dark: bool, black: bool) -> Colors {
     let tint = ui::THEMES[theme.min(ui::THEMES.len() - 1)].3;
     let m = |base: u32, t: f32| ui::lerp(base, tint, t);
@@ -527,7 +528,7 @@ fn colors(theme: usize, dark: bool, black: bool) -> Colors {
     } else if dark {
         Colors { bar: m(0x141318, 0.08), field: m(0x232228, 0.13), text: 0xebe8f0, dim: m(0xb4b1ba, 0.12), hover: m(0x323138, 0.22), page: m(0x0f0e12, 0.045) }
     } else {
-        Colors { bar: m(0xd3d1d7, 0.10), field: m(0xecebee, 0.05), text: 0x2f2b36, dim: m(0x48444f, 0.12), hover: m(0xc3c1c9, 0.18), page: m(0xdddbe0, 0.07) }
+        Colors { bar: m(0xd3d1d7, 0.10), field: m(0xecebee, 0.05), text: 0x2f2b36, dim: m(0x48444f, 0.12), hover: m(0xc3c1c9, 0.18), page: 0xffffff }
     }
 }
 /// Height of the notification card below the toolbar.
