@@ -56,6 +56,7 @@ pub const ACTS: [Act; 22] = [
     act("save-page", "Simpan halaman", Cmd::SavePage, ctrl(VK_S), &[]),
     act("private", "Jendela privat", Cmd::Private, ctrl_shift(VK_N), &[]),
     act("full-screen", "Layar penuh", Cmd::Fullscreen, plain(VK_F11), &[]),
+    act("fill-login", "Isi kata sandi dari KeePass", Cmd::KdbxFill, ctrl_shift(VK_L), &[]),
     act("pip", "Video di jendela kecil", Cmd::Pip, alt(VK_P), &[]),
     act("translate", "Terjemahkan halaman", Cmd::Translate, alt(VK_T), &[]),
     act("vertical-tabs", "Tab vertikal", Cmd::SideTabs, ctrl_shift(VK_OEM_COMMA), &[]),
