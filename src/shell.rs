@@ -7,10 +7,10 @@ use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_S
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-const PROG: &str = "MadifyHTML";
-const CLIENT: &str = "Software\\Clients\\StartMenuInternet\\Madify";
+const PROG: &str = "MeroBrowserHTML";
+const CLIENT: &str = "Software\\Clients\\StartMenuInternet\\MeroBrowser";
 
-/// Madify is already the default browser for https addresses.
+/// Mero Browser is already the default browser for https addresses.
 pub fn is_default() -> bool {
     unsafe {
         let Ok(r) = CoCreateInstance::<_, IApplicationAssociationRegistration>(&ApplicationAssociationRegistration, None, CLSCTX_INPROC_SERVER) else {
@@ -23,26 +23,26 @@ pub fn is_default() -> bool {
     }
 }
 
-/// Register Madify as a browser, only for this user. The uninstaller removes the same keys.
+/// Register Mero Browser as a browser, only for this user. The uninstaller removes the same keys.
 fn register(exe: &Path) -> windows::core::Result<()> {
     let exe = exe.display();
     let (icon, open) = (format!("\"{exe}\",0"), format!("\"{exe}\" \"%1\""));
     let prog = format!("Software\\Classes\\{PROG}");
     let caps = format!("{CLIENT}\\Capabilities");
     let mut all: Vec<(String, &str, String)> = vec![
-        (prog.clone(), "", "Madify Document".into()),
+        (prog.clone(), "", "Mero Browser Document".into()),
         (format!("{prog}\\DefaultIcon"), "", icon.clone()),
         (format!("{prog}\\shell\\open\\command"), "", open),
-        (format!("{prog}\\Application"), "ApplicationName", "Madify".into()),
+        (format!("{prog}\\Application"), "ApplicationName", "Mero Browser".into()),
         (format!("{prog}\\Application"), "ApplicationIcon", icon.clone()),
-        (CLIENT.into(), "", "Madify".into()),
+        (CLIENT.into(), "", "Mero Browser".into()),
         (format!("{CLIENT}\\DefaultIcon"), "", icon.clone()),
         (format!("{CLIENT}\\shell\\open\\command"), "", format!("\"{exe}\"")),
-        (caps.clone(), "ApplicationName", "Madify".into()),
+        (caps.clone(), "ApplicationName", "Mero Browser".into()),
         (caps.clone(), "ApplicationDescription", "Lightweight web browser written in Rust".into()),
         (caps.clone(), "ApplicationIcon", icon),
-        (format!("{caps}\\StartMenu"), "StartMenuInternet", "Madify".into()),
-        ("Software\\RegisteredApplications".into(), "Madify", caps.clone()),
+        (format!("{caps}\\StartMenu"), "StartMenuInternet", "Mero Browser".into()),
+        ("Software\\RegisteredApplications".into(), "MeroBrowser", caps.clone()),
     ];
     all.extend(["http", "https"].map(|p| (format!("{caps}\\URLAssociations"), p, PROG.into())));
     all.extend([".htm", ".html", ".xhtml"].map(|p| (format!("{caps}\\FileAssociations"), p, PROG.into())));
@@ -57,7 +57,7 @@ fn register(exe: &Path) -> windows::core::Result<()> {
 /// Windows only lets the user choose, so its settings page is opened.
 pub fn ask_default() -> windows::core::Result<()> {
     register(&std::env::current_exe()?)?;
-    unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=Madify"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=MeroBrowser"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
     Ok(())
 }
 
@@ -201,7 +201,7 @@ fn fox_marks(file: &Path) -> Option<Vec<Bookmark>> {
     Some(out)
 }
 
-/// The result of `sql` as text, `n` columns per row. SQLite is the one built into Windows, so that Madify does not
+/// The result of `sql` as text, `n` columns per row. SQLite is the one built into Windows, so that Mero Browser does not
 /// have to bring its own library.
 unsafe fn rows(file: &Path, sql: &str, n: i32) -> Option<Vec<Vec<String>>> {
     use std::ffi::{c_char, c_int, c_void, CString};
@@ -331,7 +331,7 @@ fn read_html(raw: &[u8]) -> Option<Vec<Bookmark>> {
     Some(out)
 }
 
-/// Nested folders become one name, because Madify's folders have only one level.
+/// Nested folders become one name, because Mero Browser's folders have only one level.
 fn join(path: &[String]) -> String {
     path.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" / ")
 }

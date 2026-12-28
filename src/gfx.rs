@@ -230,7 +230,7 @@ pub fn starts_right(s: &str) -> bool {
 }
 
 /// Reading order of a text: Arabic and Hebrew run from right to left, including their digits and punctuation. Page
-/// titles and bookmarks can be Arabic even when Madify uses another language.
+/// titles and bookmarks can be Arabic even when Mero Browser uses another language.
 fn reading(s: &str) -> DRAW_TEXT_FORMAT {
     if starts_right(s) || rtl() && s.chars().any(right_letter) { DT_RTLREADING } else { DT_LEFT }
 }
@@ -240,8 +240,8 @@ mod tests {
     #[test]
     fn arah_teks() {
         let f = super::starts_right;
-        assert!(f("مرحبا!") && f("(12) مرحبا Madify") && f("שלום"));
-        assert!(!f("Madify مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
+        assert!(f("مرحبا!") && f("(12) مرحبا Mero Browser") && f("שלום"));
+        assert!(!f("Mero Browser مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
     }
 }
 
@@ -345,7 +345,7 @@ impl Canvas {
         }
     }
 
-    /// The Madify volcano as a silhouette with two streams of lava, `r` = the area it stands in.
+    /// The Mero Browser volcano as a silhouette with two streams of lava, `r` = the area it stands in.
     pub fn volcano(&self, r: &RECT, argb: u32, lava: u32) {
         // drawn on a grid of 260 x 84
         const HILL: [(f32, f32); 11] = [
@@ -434,31 +434,21 @@ impl Canvas {
         }
     }
 
-    /// The Madify logo: a letter M made of two tongues of flame, drawn as a vector.
+    /// The placeholder mark: a plain letter M on a rounded tile. Replaced by the owner's own artwork when it arrives.
     pub fn logo(&self, x: i32, y: i32, size: i32) {
-        const L: [f32; 38] = [
-            12., 96., 0., 66., 20., 48., 27., 16., 41., 32., 47., 50., 58., 63., 57., 73., 54., 80., 49., 87.,
-            42., 80., 37., 72., 34., 63., 27., 73., 26., 84., 31., 96., 25., 96., 18., 96., 12., 96.,
-        ];
-        const R: [f32; 38] = [
-            49., 87., 42., 60., 66., 38., 61., 3., 86., 22., 104., 60., 88., 96., 82., 96., 75., 96., 69., 96.,
-            74., 84., 74., 73., 68., 62., 63., 72., 57., 80., 49., 87., 49., 87., 49., 87., 49., 87.,
-        ];
-        let x = self.at(&rect(x, y, size, size)).left;
+        let r = rect(x, y, size, size);
+        self.round2(&r, (size as f32 * 0.22) as i32, 0xff3a7bff, 0xff1540c4);
+        // The M as one stroke: up the left, down to the middle, up the right, down the right stem.
         let k = size as f32 / 100.0;
-        for (pts, top, bottom, a, b) in [(L, 16.0, 96.0, 0xffff_7a2f, 0xffa3_125e), (R, 3.0, 96.0, 0xffff_d84a, 0xffff_4b2b)] {
-            let p: Vec<PointF> = pts.chunks(2).map(|c| PointF { X: x as f32 + c[0] * k, Y: y as f32 + c[1] * k }).collect();
-            let (p1, p2) = (PointF { X: 0.0, Y: y as f32 + top * k - 1.0 }, PointF { X: 0.0, Y: y as f32 + bottom * k + 1.0 });
-            unsafe {
-                let (mut path, mut brush) = (null_mut(), null_mut());
-                GdipCreatePath(FillModeAlternate, &mut path);
-                GdipAddPathBeziers(path, p.as_ptr(), p.len() as i32);
-                GdipClosePathFigure(path);
-                GdipCreateLineBrush(&p1, &p2, a, b, WrapModeTileFlipXY, &mut brush);
-                GdipFillPath(self.g, brush as _, path);
-                GdipDeleteBrush(brush as _);
-                GdipDeletePath(path);
-            }
+        let pts = [(28.0, 74.0), (28.0, 30.0), (50.0, 60.0), (72.0, 30.0), (72.0, 74.0)];
+        let p: Vec<PointF> = pts.iter().map(|c| PointF { X: x as f32 + c.0 * k, Y: y as f32 + c.1 * k }).collect();
+        unsafe {
+            let mut pen = null_mut();
+            GdipCreatePen1(0xffff_ffff, 9.0 * k, UnitPixel, &mut pen);
+            GdipSetPenStartCap(pen, LineCapRound);
+            GdipSetPenEndCap(pen, LineCapRound);
+            GdipDrawLines(self.g, pen, p.as_ptr(), p.len() as i32);
+            GdipDeletePen(pen);
         }
     }
 

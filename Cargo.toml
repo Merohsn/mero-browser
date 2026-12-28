@@ -1,9 +1,9 @@
 [package]
-name = "madify"
-version = "1.2.3"
+name = "merobrowser"
+version = "1.0.0"
 edition = "2021"
-description = "A light web browser for Windows, written in Rust"
-repository = "https://github.com/madriztra/Madify"
+description = "Mero Browser: a light web browser for Windows, written in Rust. Based on Madify (MIT)."
+repository = "https://github.com/Merohsn/mero-browser"
 
 [workspace]
 members = ["setup"]

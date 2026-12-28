@@ -42,7 +42,7 @@ fn find(want: &str) -> Option<&'static str> {
     TARGETS.iter().find(|(c, _)| c.eq_ignore_ascii_case(want)).map(|(c, _)| *c)
 }
 
-/// Target language. Empty or unknown: same as Madify's interface.
+/// Target language. Empty or unknown: same as Mero Browser's interface.
 pub fn valid_target(want: &str) -> &'static str {
     find(want).or_else(|| find(code())).or_else(|| find(code().split('-').next()?)).unwrap_or("en")
 }
@@ -236,7 +236,7 @@ pub fn translate_quick(text: &str, target: &str, auto_flip: bool) -> Result<Quic
         let alt = if !same_lang(tl, "en") {
             "en"
         } else if same_lang(code(), "en") {
-            windows_target() // English text in an English Madify: the Windows region may name another language
+            windows_target() // English text in an English Mero Browser: the Windows region may name another language
         } else {
             valid_target("")
         };

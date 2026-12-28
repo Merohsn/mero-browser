@@ -16,7 +16,10 @@ pub enum Msg {
     Failed(String),
 }
 
-const SETUP: &str = "Madify-Setup.exe";
+/// The installer of a release, named with the version it installs.
+fn setup_name(version: &str) -> String {
+    format!("MeroBrowser-Setup-{version}.exe")
+}
 
 /// (release API address, trusted prefix of download addresses)
 pub fn source() -> Option<(String, String)> {
@@ -50,7 +53,8 @@ pub fn check(api: &str, trusted: &str) -> Option<News> {
     if !newer(tag, env!("CARGO_PKG_VERSION")) {
         return None;
     }
-    let a = v.get("assets")?.as_array()?.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(SETUP))?;
+    let want = setup_name(tag.trim_start_matches(['v', 'V']));
+    let a = v.get("assets")?.as_array()?.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(want.as_str()))?;
     let url = a.get("browser_download_url")?.as_str()?;
     let sha = a.get("digest")?.as_str()?.strip_prefix("sha256:")?;
     let ok = url.to_ascii_lowercase().starts_with(&trusted.to_ascii_lowercase());
@@ -65,7 +69,7 @@ pub fn fetch(n: &News, dir: &Path) -> Result<PathBuf, String> {
         return Err("SHA-256".into());
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let file = dir.join(SETUP);
+    let file = dir.join(setup_name(&n.version));
     std::fs::write(&file, raw).map_err(|e| e.to_string())?;
     Ok(file)
 }

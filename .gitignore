@@ -1,9 +1,9 @@
 /target
 /dist
 /data
-/Madify.exe
+/MeroBrowser.exe
 /google.json
-/Madify-lama.exe
+/MeroBrowser-lama.exe
 /server/.wrangler
 /server/.dev.vars
 /server/node_modules

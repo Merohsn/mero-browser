@@ -1,7 +1,8 @@
 name: Build
 
-# Builds Madify in public from this repository and attests the result, so that anyone can check which commit a
-# download was built from:  gh attestation verify Madify-Setup.exe --repo madriztra/Madify-Source
+# Builds Mero Browser on a Windows runner, and for a v* tag publishes the installer on a release, so that anyone can
+# check which commit a download was built from:
+#   gh attestation verify MeroBrowser-Setup-<version>.exe --repo Merohsn/mero-browser
 
 on:
   push:
@@ -9,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
   attestations: write
 
@@ -34,12 +35,25 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            dist/Madify-Setup.exe
-            dist/Madify-Portable.zip
-            dist/Madify.exe
+            dist/MeroBrowser-Setup-*.exe
+            dist/MeroBrowser-Portable.zip
+            dist/MeroBrowser.exe
 
       - uses: actions/upload-artifact@v4
         with:
-          name: madify
+          name: merobrowser
           path: dist/*
           if-no-files-found: error
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $setup = Get-ChildItem dist\MeroBrowser-Setup-*.exe | Select-Object -First 1
+          if (-not $setup) { throw 'the installer was not built' }
+          gh release create "$env:GITHUB_REF_NAME" "$($setup.FullName)" --repo "$env:GITHUB_REPOSITORY" `
+            --title "Mero Browser $version" `
+            --notes "Mero Browser $version for Windows 10 and 11. One per-user installer, no administrator prompt. Based on Madify, MIT."

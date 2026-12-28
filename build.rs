@@ -1,14 +1,14 @@
 fn main() {
-    println!("cargo:rerun-if-changed=assets/madify.ico");
+    println!("cargo:rerun-if-changed=assets/merobrowser.ico");
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("assets/madify.ico");
+    res.set_icon("assets/merobrowser.ico");
     // Complete PE metadata: antivirus programs misjudge a file with a clear identity (company name, copyright,
     // version) less often than one without.
-    res.set("ProductName", "Madify");
-    res.set("FileDescription", "Madify Browser");
-    res.set("CompanyName", "Madriztra");
-    res.set("LegalCopyright", "Copyright (C) 2026 Madriztra. MIT License.");
-    res.set("OriginalFilename", "Madify.exe");
+    res.set("ProductName", "Mero Browser");
+    res.set("FileDescription", "Mero Browser");
+    res.set("CompanyName", "Amr Hassan");
+    res.set("LegalCopyright", "Copyright (C) 2026 Amr Hassan. MIT License. Based on Madify, Copyright (C) 2026 Madriztra.");
+    res.set("OriginalFilename", "MeroBrowser.exe");
     // Application manifest: asInvoker (no admin prompt) plus the list of supported Windows versions. dpiAware is
     // not set here; DPI is still handled in code (main.rs) so that scaling behavior does not change.
     res.set_manifest(MANIFEST);
@@ -17,7 +17,7 @@ fn main() {
 
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="Madriztra.Madify" version="1.2.3.0" processorArchitecture="*"/>
+  <assemblyIdentity type="win32" name="AmrHassan.MeroBrowser" version="1.0.0.0" processorArchitecture="*"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
     <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
   </requestedPrivileges></security></trustInfo>

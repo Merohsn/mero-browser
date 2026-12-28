@@ -217,7 +217,7 @@ pub enum Ev {
     SeekFocus,
     SeekOpen,
     SeekClear,
-    /// Scroll one of Madify's own pages with this key.
+    /// Scroll one of Mero Browser's own pages with this key.
     Scroll(u16),
     SuggestClick(i32),
     Anim,
@@ -237,7 +237,7 @@ pub enum Ev {
     DlNew(u64, ICoreWebView2DownloadOperation),
     /// A download that waits for the user to choose where to save it.
     DlAsk(engine::DlAsk),
-    /// The zoom of a page changed without Madify's buttons.
+    /// The zoom of a page changed without Mero Browser's buttons.
     Zoomed(u64),
     DlTick,
     /// The side tab bar should widen or shrink.
@@ -384,23 +384,23 @@ enum Page { Web, Home, History, Bookmarks, Settings, Memory, Downloads, Extensio
 
 impl Page {
     const INTERNAL: [(Page, &'static str, &'static str); 7] = [
-        (Page::Home, "madify://home", "Tab baru"),
-        (Page::History, "madify://history", "Riwayat"),
-        (Page::Bookmarks, "madify://bookmarks", "Bookmark"),
-        (Page::Settings, "madify://settings", "Pengaturan"),
-        (Page::Memory, "madify://memory", "Pemakaian memori"),
-        (Page::Downloads, "madify://downloads", "Unduhan"),
-        (Page::Extensions, "madify://extensions", "Ekstensi"),
+        (Page::Home, "mero://home", "Tab baru"),
+        (Page::History, "mero://history", "Riwayat"),
+        (Page::Bookmarks, "mero://bookmarks", "Bookmark"),
+        (Page::Settings, "mero://settings", "Pengaturan"),
+        (Page::Memory, "mero://memory", "Pemakaian memori"),
+        (Page::Downloads, "mero://downloads", "Unduhan"),
+        (Page::Extensions, "mero://extensions", "Ekstensi"),
     ];
     fn from_url(u: &str) -> Page {
         let u = u.trim_end_matches('/').to_ascii_lowercase();
         // Old names from pre-release versions, so that saved tabs still open.
         let u = match u.as_str() {
-            "madify://riwayat" => "madify://history",
-            "madify://bookmark" => "madify://bookmarks",
-            "madify://pengaturan" => "madify://settings",
-            "madify://memori" => "madify://memory",
-            "madify://unduhan" => "madify://downloads",
+            "mero://riwayat" => "mero://history",
+            "mero://bookmark" => "mero://bookmarks",
+            "mero://pengaturan" => "mero://settings",
+            "mero://memori" => "mero://memory",
+            "mero://unduhan" => "mero://downloads",
             u => u,
         };
         Self::INTERNAL.iter().find(|p| p.1 == u).map_or(Page::Home, |p| p.0)
@@ -561,14 +561,14 @@ pub struct App {
     closed: Vec<(String, String)>,
     /// Site logos by host, read from disk when first drawn; see `logo`. `None`: this site has no saved logo.
     icons: std::cell::RefCell<HashMap<String, Option<Rc<Image>>>>,
-    /// Hosts whose logo has been requested since Madify was opened.
+    /// Hosts whose logo has been requested since Mero Browser was opened.
     icons_asked: std::collections::HashSet<String>,
     /// Latest favicon PNG bytes per host, saved when the site is bookmarked.
     fav_bytes: HashMap<String, Vec<u8>>,
     /// List of tab groups (index = group id - 1).
     groups: Vec<store::Group>,
     modals: Vec<Modal>,
-    /// The screen's DPI with the chosen interface size applied; everything Madify draws uses this one.
+    /// The screen's DPI with the chosen interface size applied; everything Mero Browser draws uses this one.
     dpi: i32,
     screen_dpi: i32,
     fonts: Fonts,
@@ -587,7 +587,7 @@ pub struct App {
     typed: bool,
     shown_url: (u64, String),
     sugg: Vec<Bookmark>,
-    /// The last text typed in the address box, without the part Madify added.
+    /// The last text typed in the address box, without the part Mero Browser added.
     last_typed: String,
     /// The completed text in the address box, and the address it opens.
     fill: Option<(String, String)>,
@@ -608,7 +608,7 @@ pub struct App {
     pop_closed: Option<(u8, Instant)>,
     /// Where on the screen the next menu opens, when that is not at the mouse.
     menu_at: Option<POINT>,
-    /// Sites that asked to show notifications since Madify was opened.
+    /// Sites that asked to show notifications since Mero Browser was opened.
     note_asked: Vec<String>,
     anim: HashMap<Hit, f32>,
     /// Switch positions 0..1: ad blocking, bookmarks bar, tab restore, Living Crater.
@@ -617,7 +617,7 @@ pub struct App {
     side_hot: bool,
     side_open: bool,
     side_scroll: i32,
-    /// Width of the "Install in Madify" button in the address box.
+    /// Width of the "Install in Mero Browser" button in the address box.
     offer_w: i32,
     /// The tab last made sure to be visible in the side bar.
     side_seen: u64,
@@ -902,7 +902,7 @@ impl App {
         }
         if self.tabs.is_empty() {
             let own = self.ext_newtab().filter(|_| self.set.welcomed);
-            self.add_tab(own.as_deref().unwrap_or("madify://home"), "");
+            self.add_tab(own.as_deref().unwrap_or("mero://home"), "");
         }
         self.activate(self.active);
         if !self.private && !self.set.welcomed {
@@ -1152,7 +1152,7 @@ impl App {
     // ---- tabs ----
 
     fn add_tab(&mut self, url: &str, title: &str) -> usize {
-        let internal = url.starts_with("madify://");
+        let internal = url.starts_with("mero://");
         let id = self.next_id;
         self.next_id += 1;
         let blank = self.ext_newtab().filter(|u| u == url).unwrap_or_default();
@@ -1284,7 +1284,7 @@ impl App {
         if let Err(e) = self.start_env() {
             self.env_failed(&e);
         } else if !self.private && (self.grab != self.want_grab() || self.engine_differs()) {
-            self.modals.push(Modal::Msg(tr("Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Madify.").into()));
+            self.modals.push(Modal::Msg(tr("Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Mero Browser.").into()));
         }
     }
 
@@ -1340,7 +1340,7 @@ impl App {
             return;
         }
         self.fetching = true;
-        let dir = std::env::temp_dir().join("Madify-Update");
+        let dir = std::env::temp_dir().join("MeroBrowser-Update");
         self.update_job(move || {
             Some(match update::fetch(&n, &dir) {
                 Ok(f) => update::Msg::Ready(f),
@@ -1349,7 +1349,7 @@ impl App {
         });
     }
 
-    /// A notification from Madify itself. `file`: shown in its folder after a click.
+    /// A notification from Mero Browser itself. `file`: shown in its folder after a click.
     fn tell(&self, title: String, body: String, file: Option<PathBuf>) {
         if self.set.no_notes {
             return;
@@ -1372,11 +1372,11 @@ impl App {
         let fail = |e: String| Modal::Msg(format!("{}\n\n{e}", tr("Pembaruan gagal. Coba lagi nanti.")));
         match m {
             update::Msg::News(n) => {
-                self.tell(trf("Madify {} sudah tersedia", &[&n.version]), tr("Klik untuk membuka Madify dan memperbarui.").into(), None);
+                self.tell(trf("Mero Browser {} sudah tersedia", &[&n.version]), tr("Klik untuk membuka Mero Browser dan memperbarui.").into(), None);
                 self.news = Some(n);
             }
             update::Msg::Ready(setup) => {
-                // The installer waits for Madify to close, replaces this exe, then opens it again.
+                // The installer waits for Mero Browser to close, replaces this exe, then opens it again.
                 self.fetching = false;
                 let r = std::env::current_exe().and_then(|e| std::process::Command::new(setup).arg("--update").arg(e).spawn());
                 match r {
@@ -1444,7 +1444,7 @@ impl App {
         self.typed = false;
         self.hide_suggest();
         self.scroll = 0;
-        if url.to_ascii_lowercase().starts_with("madify://") {
+        if url.to_ascii_lowercase().starts_with("mero://") {
             self.cur().page = Page::from_url(url);
             self.entered_page();
         } else {
@@ -1470,7 +1470,7 @@ impl App {
     }
 
     fn open_page(&mut self, p: Page) {
-        let url = p.info().map_or("madify://home", |x| x.1);
+        let url = p.info().map_or("mero://home", |x| x.1);
         if let Some(i) = self.tabs.iter().position(|t| t.page == p) {
             self.activate(i);
         } else if self.cur().page == Page::Home && self.cur().view.is_none() && self.cur().burn.is_none() {
@@ -1571,7 +1571,7 @@ impl App {
         let ok = store::save(dir, name, v);
         if !ok && !*warned {
             *warned = true;
-            modals.push(Modal::Msg(tr("Data Madify gagal disimpan. Periksa ruang kosong di disk.").into()));
+            modals.push(Modal::Msg(tr("Data Mero Browser gagal disimpan. Periksa ruang kosong di disk.").into()));
         }
         ok
     }
@@ -1851,7 +1851,7 @@ impl App {
                             all.insert(host.clone(), Some(m.clone()));
                         }
                     }
-                    // Save the site's logo so that bookmarks keep it after Madify is reopened.
+                    // Save the site's logo so that bookmarks keep it after Mero Browser is reopened.
                     if !self.private && !bytes.is_empty() {
                         if marked && !sharper {
                             let _ = std::fs::write(store::icon_file(&self.dir, &host), &bytes);
@@ -1948,7 +1948,7 @@ impl App {
                 let t = &self.tabs[self.active];
                 let private = t.burn.is_some() || self.private;
                 if let (true, false, false, Some(o)) = (t.id == id, private, self.set.no_notes, crate::note::origin(&url)) {
-                    // A site that asks by itself, without a click, gets one question until Madify is closed.
+                    // A site that asks by itself, without a click, gets one question until Mero Browser is closed.
                     let first = !self.note_asked.iter().any(|a| a == o);
                     if first {
                         self.note_asked.push(o.into());
@@ -2197,7 +2197,7 @@ impl App {
                 self.cur().seen = Instant::now();
                 self.hide_suggest();
                 // The window was minimized: nothing is visible, so put the tabs to sleep at once and release their
-                // memory, which keeps Madify light while working in other applications. sync() first so that the
+                // memory, which keeps Mero Browser light while working in other applications. sync() first so that the
                 // view is hidden (required by TrySuspend), only then suspend.
                 if min {
                     self.sync();
@@ -2781,14 +2781,14 @@ impl App {
         match c {
             Cmd::NewTab => {
                 let own = self.ext_newtab();
-                let i = self.add_tab(own.as_deref().unwrap_or("madify://home"), "");
+                let i = self.add_tab(own.as_deref().unwrap_or("mero://home"), "");
                 self.activate(i);
                 if own.is_some() {
                     self.focus_url();
                 }
             }
             Cmd::Burn => {
-                let i = self.add_tab("madify://home", "");
+                let i = self.add_tab("mero://home", "");
                 self.tabs[i].burn = Some(self.fuse());
                 self.activate(i);
             }
@@ -2855,7 +2855,7 @@ impl App {
                 match &t.view {
                     Some(_) if t.media_wait > 0 => {}
                     Some(_) if t.page == Page::Web && crate::media::refused(&t.url) => {
-                        self.modals.push(Modal::Msg(tr("YouTube tidak mengizinkan unduhan, jadi Madify tidak menyediakannya di sini.").into()));
+                        self.modals.push(Modal::Msg(tr("YouTube tidak mengizinkan unduhan, jadi Mero Browser tidak menyediakannya di sini.").into()));
                     }
                     Some(v) if t.page == Page::Web && t.url.starts_with("http") => {
                         t.media_wait = 1;
@@ -3035,7 +3035,7 @@ impl App {
     fn burn_out(&mut self) -> bool {
         while let Some(i) = self.tabs.iter().position(|t| t.downloads == 0 && t.burn.is_some_and(|b| b <= Instant::now())) {
             if self.tabs.len() == 1 {
-                self.add_tab("madify://home", "");
+                self.add_tab("mero://home", "");
             }
             self.close(i, true);
         }
@@ -3210,7 +3210,7 @@ impl App {
             self.set_edit(&now.1);
             self.shown_url = now;
         }
-        let title = format!("{} - Madify{}", self.tabs[active].label(), if self.private { " (Privat)" } else { "" });
+        let title = format!("{} - Mero Browser{}", self.tabs[active].label(), if self.private { " (Privat)" } else { "" });
         unsafe {
             let mut buf = [0u16; 512];
             let n = GetWindowTextW(self.hwnd, &mut buf) as usize;
@@ -3273,7 +3273,7 @@ impl App {
         SETTING_TEXT.set(false);
     }
 
-    // ---- search on Madify's own pages, and the scroll bar ----
+    // ---- search on Mero Browser's own pages, and the scroll bar ----
 
     pub(super) fn seek_shown(&self) -> bool {
         match self.tabs[self.active].page {
@@ -3858,7 +3858,7 @@ fn run_modal(m: Modal) {
             }
         }
         Modal::Msg(t) => unsafe {
-            MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), w!("Madify"), MB_OK | MB_ICONINFORMATION);
+            MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), w!("Mero Browser"), MB_OK | MB_ICONINFORMATION);
         },
         Modal::Private => {
             let r = std::env::current_exe().and_then(|e| {
@@ -3890,9 +3890,9 @@ mod tests {
 
     #[test]
     fn halaman_internal() {
-        assert!(Page::from_url("madify://HISTORY/") == Page::History);
-        assert!(Page::from_url("madify://pengaturan") == Page::Settings);
-        assert!(Page::from_url("madify://ngawur") == Page::Home);
+        assert!(Page::from_url("mero://HISTORY/") == Page::History);
+        assert!(Page::from_url("mero://pengaturan") == Page::Settings);
+        assert!(Page::from_url("mero://ngawur") == Page::Home);
         assert_eq!(cr(0x112233).0, 0x332211);
     }
 }

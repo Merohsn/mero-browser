@@ -1,6 +1,6 @@
 // Penjalan skrip pengguna untuk ekstensi seperti Tampermonkey. Berjalan di dunia terpisah milik ekstensinya.
 // WebView2 tidak menyediakan chrome.userScripts, dan di dunia ini `eval` serta <script> sebaris ditolak.
-// Teks skripnya diserahkan ke Madify, yang menjalankannya langsung lewat mesin web di bingkai yang sama.
+// Teks skripnya diserahkan ke Mero Browser, yang menjalankannya langsung lewat mesin web di bingkai yang sama.
 (() => {
   if (globalThis.__madifySkrip) return;
   const NAME = 'madifyJalan';
@@ -11,7 +11,7 @@
     if (!cb.has(id)) return;
     const f = cb.get(id);
     cb.delete(id);
-    if (err) console.error('Madify:', err);
+    if (err) console.error('Mero Browser:', err);
     // Selesai berurutan: yang di depannya mungkin belum dikabarkan.
     while (acked < sent && !cb.has(acked + 1)) acked++;
     f?.(err);
@@ -21,7 +21,7 @@
       Reflect.apply(RAW, h.on, [h.e]);
     }
   };
-  // Minta Madify memasang fungsinya di halaman ini. Permintaannya dicegat dan tidak pernah keluar dari komputer.
+  // Minta Mero Browser memasang fungsinya di halaman ini. Permintaannya dicegat dan tidak pernah keluar dari komputer.
   // Jawabannya datang setelah fungsinya terpasang. Timer hanya cadangan, karena di tab yang tidak terlihat timer
   // diperlambat sampai satu detik.
   let asked = null;

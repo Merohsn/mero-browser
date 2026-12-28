@@ -1,5 +1,5 @@
 //! The DevTools window (F12, "Inspect") is opened by the web engine itself. Its window and initial settings are
-//! matched with Madify here: title bar and panel colors, icon, size, and no Edge promotion page. Its language cannot be
+//! matched with Mero Browser here: title bar and panel colors, icon, size, and no Edge promotion page. Its language cannot be
 //! changed: WebView2 only ships the English DevTools text.
 
 use crate::gfx::cr;
@@ -145,7 +145,7 @@ unsafe extern "system" fn event(_: HWINEVENTHOOK, _: u32, hwnd: HWND, object: i3
     }
 }
 
-/// Initial DevTools settings. The panel theme is only written when Madify's theme changes, so a choice made inside
+/// Initial DevTools settings. The panel theme is only written when Mero Browser's theme changes, so a choice made inside
 /// DevTools is not overwritten. Called before the web engine starts.
 pub fn prepare(root: &Path) {
     let file = root.join("Default").join("Preferences");

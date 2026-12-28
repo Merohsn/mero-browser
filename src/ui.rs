@@ -52,7 +52,7 @@ const SECTIONS: [(&str, &str, &str, &str); 10] = [
     ("Tab", "Susunan tab, tab yang tidur, dan Tab Bara", "\u{E737}", ""),
     ("Unduhan", "Tempat berkas disimpan", "\u{E896}", ""),
     ("Privasi", "Iklan, pelacak, dan jejak", "\u{EA18}", "Perlindungan"),
-    ("DNS", "Server alamat yang dipakai Madify", "\u{E774}", ""),
+    ("DNS", "Server alamat yang dipakai Mero Browser", "\u{E774}", ""),
     ("Performa", "Memori, cache, dan akselerasi", "\u{EC4A}", "Lainnya"),
     ("Pintasan", "Semua tombol cepat", "\u{E765}", ""),
     ("Akun dan data", "Profil, impor, dan ekspor", "\u{E77B}", ""),
@@ -170,7 +170,7 @@ enum Look {
     Foot,
 }
 
-/// Icon, shortcut, and Madify's own wording (or none) for an entry of the page's right-click menu.
+/// Icon, shortcut, and Mero Browser's own wording (or none) for an entry of the page's right-click menu.
 fn page_look(name: &str) -> (&'static str, &'static str, &'static str) {
     match name {
         "back" => ("\u{E72B}", "", ""),
@@ -686,7 +686,7 @@ impl App {
         }
     }
 
-    /// Scroll bar of Madify's own pages, only when there is more than fits.
+    /// Scroll bar of Mero Browser's own pages, only when there is more than fits.
     fn paint_bar(&mut self, buf: &Surface) {
         let Some((_, top, size)) = self.bar() else { return };
         let a = self.content;
@@ -755,8 +755,8 @@ impl App {
             let b = rect(close.left - s(8) - bw, r.top + s(9), bw, s(36));
             self.pill(&c, b, "\u{E896}", label, Hit::Upgrade, !self.fetching);
             let l = r.left + s(62);
-            c.text(&trf("Madify {} sudah tersedia", &[&v]), &RECT { left: l, top: r.top + s(8), right: b.left - s(10), bottom: r.top + s(29) }, &self.fonts.bold, k.text, LEFT);
-            let sub = tr("Madify dibuka ulang setelah diperbarui, tab kamu tetap ada");
+            c.text(&trf("Mero Browser {} sudah tersedia", &[&v]), &RECT { left: l, top: r.top + s(8), right: b.left - s(10), bottom: r.top + s(29) }, &self.fonts.bold, k.text, LEFT);
+            let sub = tr("Mero Browser dibuka ulang setelah diperbarui, tab kamu tetap ada");
             c.text(sub, &RECT { left: l, top: r.top + s(28), right: b.left - s(10), bottom: r.top + s(47) }, &self.fonts.small, k.dim, LEFT);
         }
 
@@ -1546,12 +1546,12 @@ impl App {
         let right = f.x + f.w;
         match sec {
             GENERAL => {
-                self.set_pick(c, f, "Bahasa", "Bahasa halaman web ikut berubah setelah Madify dibuka ulang", &lang::LANGS.map(|l| l.0), self.set.lang, LANG);
+                self.set_pick(c, f, "Bahasa", "Bahasa halaman web ikut berubah setelah Mero Browser dibuka ulang", &lang::LANGS.map(|l| l.0), self.set.lang, LANG);
                 if crate::store::package().is_none() {
                     if self.is_default {
-                        self.set_note(c, f, "Browser default", "Tautan dari aplikasi lain dibuka di Madify");
+                        self.set_note(c, f, "Browser default", "Tautan dari aplikasi lain dibuka di Mero Browser");
                     } else {
-                        self.set_button(c, f, "Browser default", "Buka pengaturan Windows, lalu pilih Madify", "Jadikan default", 8, false);
+                        self.set_button(c, f, "Browser default", "Buka pengaturan Windows, lalu pilih Mero Browser", "Jadikan default", 8, false);
                     }
                 }
                 self.group(f, "Pencarian");
@@ -1590,7 +1590,7 @@ impl App {
                 let sel = SCALES.iter().position(|v| *v == self.set.scale).unwrap_or(1);
                 self.set_pick(c, f, "Ukuran tampilan", "Tab, toolbar, dan menu. Halaman web tidak ikut", &["90%", "100%", "110%", "125%", "150%"], sel, SCALE);
                 self.set_toggle(c, f, "Tampilan ringkas", "Bar tab dan toolbar lebih pendek, halaman lebih luas", 10);
-                self.set_toggle(c, f, "Gelapkan situs", "Situs tanpa mode gelap ikut gelap selama Madify memakai warna gelap", 15);
+                self.set_toggle(c, f, "Gelapkan situs", "Situs tanpa mode gelap ikut gelap selama Mero Browser memakai warna gelap", 15);
                 self.set_button(c, f, "Tombol toolbar", "Pilih tombol yang tampil, atau klik kanan di toolbar", "Atur", 11, false);
                 self.set_button(c, f, "Halaman awal", "Pilih yang tampil: jam, sapaan, bookmark, dan tombol", "Atur", 12, false);
                 self.set_toggle(c, f, "Bar bookmark", "Deretan bookmark di bawah kotak alamat", 1);
@@ -1605,7 +1605,7 @@ impl App {
                     let sel = if self.set.side_shut { 0 } else if self.set.side_slim { 2 } else { 1 };
                     self.set_pick(c, f, "Panel tab vertikal", "Arahkan kursor ke tepi kiri jendela untuk membukanya", &["Buka saat disentuh", "Selalu terbuka", "Hanya ikon"], sel, SIDE);
                 }
-                self.set_toggle(c, f, "Pulihkan tab saat Madify dibuka", "Halaman baru dimuat ketika tabnya diklik", 2);
+                self.set_toggle(c, f, "Pulihkan tab saat Mero Browser dibuka", "Halaman baru dimuat ketika tabnya diklik", 2);
                 self.group(f, "Tab yang tidur");
                 let sel = SLEEPS.iter().position(|v| *v == self.set.sleep_secs).unwrap_or(1);
                 self.set_pick(c, f, "Tidurkan tab", "Kecuali yang bersuara atau mengunduh", &["15 dtk", "30 dtk", "1 mnt", "5 mnt"], sel, SLEEP);
@@ -1637,11 +1637,11 @@ impl App {
             }
             PRIVACY => {
                 let n = engine::BLOCK_COUNT.get();
-                self.set_toggle(c, f, "Blokir iklan dan pelacak", &trf("{} permintaan diblokir sejak Madify dibuka", &[&n]), 0);
+                self.set_toggle(c, f, "Blokir iklan dan pelacak", &trf("{} permintaan diblokir sejak Mero Browser dibuka", &[&n]), 0);
                 self.set_toggle(c, f, "Tahan video otomatis", "Video dan suara menunggu sampai kamu mengeklik halamannya", 12);
                 self.set_toggle(c, f, "Notifikasi Windows", "Pesan dari situs yang kamu izinkan, unduhan selesai, dan versi baru", 17);
                 self.set_button(c, f, "Riwayat", &trf("{} halaman tersimpan di komputer ini", &[&self.history.len()]), "Hapus riwayat", 0, false);
-                self.set_button(c, f, "Cookie, cache, dan data situs", "Kamu akan keluar dari semua akun di Madify", "Hapus data", 1, false);
+                self.set_button(c, f, "Cookie, cache, dan data situs", "Kamu akan keluar dari semua akun di Mero Browser", "Hapus data", 1, false);
             }
             DNS_SEC => {
                 if self.want(f, &DNS.map(|d| d.0)) {
@@ -1663,7 +1663,7 @@ impl App {
                     let asleep = self.tabs.iter().filter(|t| t.view.as_ref().is_some_and(|v| v.suspended)).count();
                     let unloaded = self.tabs.iter().filter(|t| t.page == Page::Web && t.view.is_none()).count();
                     let own = self.mem.first().map_or(0.0, |m| m.1 as f64 / 1048576.0);
-                    c.text(&trf("Aplikasi Madify {} MB, sisanya mesin web", &[&format!("{own:.1}")]), &rect(tx, y + s(48), tw, s(22)), &self.fonts.ui, k.dim, LEFT);
+                    c.text(&trf("Aplikasi Mero Browser {} MB, sisanya mesin web", &[&format!("{own:.1}")]), &rect(tx, y + s(48), tw, s(22)), &self.fonts.ui, k.dim, LEFT);
                     c.text(&trf("{} tab tidur  ·  {} tab belum dimuat", &[&asleep, &unloaded]), &rect(tx, y + s(70), tw, s(22)), &self.fonts.ui, k.dim, LEFT);
                     self.pill(c, rect(right - bw, y + s(31), bw, s(38)), "\u{E950}", "Rincian", Hit::Set(BUTTON, 2), false);
                 }
@@ -1733,18 +1733,21 @@ impl App {
                 self.set_button(c, f, "Folder data", &dir, "Buka folder", 3, false);
             }
             _ => {
-                f.also = "Madify WebView2";
+                f.also = "Mero Browser WebView2";
                 let v = trf("Versi {}", &[&env!("CARGO_PKG_VERSION")]);
                 if self.want(f, &[&v]) {
-                    let y = self.next(c, f, s(112)).top;
+                    let y = self.next(c, f, s(176)).top;
                     c.logo(f.x, y + s(4), s(84));
-                    c.text("Madify", &rect(f.x + s(108), y + s(2), f.w - s(108), s(40)), &self.fonts.head, k.text, LEFT);
+                    c.text("Mero Browser", &rect(f.x + s(108), y + s(2), f.w - s(108), s(40)), &self.fonts.head, k.text, LEFT);
                     c.text(&v, &rect(f.x + s(108), y + s(42), f.w - s(108), s(24)), &self.fonts.bold, ac, LEFT);
                     let e = trf("Aplikasi ditulis dengan Rust  ·  Mesin web: WebView2 {}", &[&engine::version()]);
                     c.text(&e, &rect(f.x + s(108), y + s(66), f.w - s(108), s(24)), &self.fonts.ui, k.dim, LEFT);
+                    c.text("Amr Hassan  ·  amrhassan23@yahoo.com  ·  @AmrHassanESL", &rect(f.x + s(108), y + s(92), f.w - s(108), s(24)), &self.fonts.ui, k.dim, LEFT);
+                    let m = tr("Berdasarkan Madify (© 2026 Madriztra), dengan lisensi MIT.");
+                    c.text(m, &rect(f.x + s(108), y + s(118), f.w - s(108), s(24)), &self.fonts.ui, k.dim, LEFT);
                 }
                 if crate::store::package().is_none() {
-                    self.set_toggle(c, f, "Beri tahu versi baru", "Madify menanyakan rilis terbaru ke GitHub", 4);
+                    self.set_toggle(c, f, "Beri tahu versi baru", "Mero Browser menanyakan rilis terbaru ke GitHub", 4);
                 }
                 self.set_button(c, f, "Putar ulang sambutan", "Animasi pembuka dan pilihan awal", "Putar", 6, false);
             }
@@ -1809,7 +1812,7 @@ impl App {
         self.flat.set(false);
         self.last_row.set((i32::MIN, 0));
 
-        // title, with the Madify volcano at the far end
+        // title, with the Mero Browser volcano at the far end
         let hill = if w >= s(480) { s(200) } else { 0 };
         c.text(&title, &rect(x, y0, w - hill, s(40)), &self.fonts.head, k.text, LEFT);
         c.text(&sub, &rect(x, y0 + s(40), w - hill, s(24)), &self.fonts.ui, k.dim, LEFT);
@@ -1858,7 +1861,7 @@ impl App {
         self.paint_seek_box(&c, self.find_rect(), "Cari pengaturan");
     }
 
-    /// Gradient title ribbon, 88 high, with the Madify volcano. `taken` = width used by buttons at the right end.
+    /// Gradient title ribbon, 88 high, with the Mero Browser volcano. `taken` = width used by buttons at the right end.
     pub(super) fn hero(&self, c: &Canvas, r: RECT, title: &str, sub: &str, taken: i32) {
         let s = |v: i32| self.s(v);
         let (a, b) = self.grad();
@@ -1979,7 +1982,7 @@ impl App {
     fn pick_dns(&mut self, i: usize) {
         let own = DNS.len() - 1;
         if i >= own && (self.set.dns_own.is_empty() || self.set.dns == own) {
-            // The address is typed into the address box, the only permanent input box in Madify.
+            // The address is typed into the address box, the only permanent input box in Mero Browser.
             self.set_edit("dns:https://");
             self.typed = true;
             unsafe {
@@ -2043,7 +2046,7 @@ impl App {
         if self.env.is_some() && engine::dns_active() != self.dns_url() {
             self.button_row(c, r, "Terapkan sekarang", "Semua halaman yang terbuka akan dimuat ulang", "Terapkan", 7, true);
         } else {
-            let safe = if self.set.dns == 0 { "DNS Windows kamu tidak diubah" } else { "Terenkripsi, dan hanya berlaku di Madify" };
+            let safe = if self.set.dns == 0 { "DNS Windows kamu tidak diubah" } else { "Terenkripsi, dan hanya berlaku di Mero Browser" };
             let t = if self.set.dns == 0 { "DNS bawaan sistem dipakai" } else { "DNS pilihanmu dipakai" };
             self.row_card(c, r, t, safe, r.right - s(18), 0.0);
         }
@@ -2805,7 +2808,7 @@ impl App {
                     self.open_ask("Hapus semua riwayat? Tindakan ini tidak bisa dibatalkan.".into(), "Hapus", Some(Ev::ClearHistory), true)
                 }
                 Modal::ConfirmClearData => self.open_ask(
-                    "Hapus semua cookie, cache, data situs, dan password tersimpan? Kamu akan keluar dari semua akun di Madify.".into(),
+                    "Hapus semua cookie, cache, data situs, dan password tersimpan? Kamu akan keluar dari semua akun di Mero Browser.".into(),
                     "Hapus",
                     Some(Ev::ClearData),
                     true,
@@ -2815,7 +2818,7 @@ impl App {
         }
     }
 
-    /// The page's right-click menu: the engine's entries with Madify's icons, plus Madify's own.
+    /// The page's right-click menu: the engine's entries with Mero Browser's icons, plus Mero Browser's own.
     fn page_menu(&self, id: u64, ask: Rc<engine::PageAsk>, items: Vec<engine::PageItem>, at: POINT, link: &str, text: &str) -> Vec<Item> {
         let row = |glyph, text: String, key: &str, ev| Item { look: Look::Row, glyph, text, key: key.into(), on: false, ev };
         let mut v = Vec::new();
@@ -2841,7 +2844,7 @@ impl App {
             v.push(row("\u{E7C4}", tr("Buka tautan di tab latar belakang").into(), "", Some(Ev::OpenBack(id, link.into()))));
         }
         for i in items {
-            // A new window is a tab in Madify, and that entry is already there.
+            // A new window is a tab in Mero Browser, and that entry is already there.
             if i.name == "openLinkInNewWindow" && link.starts_with("http") {
                 continue;
             }
@@ -3023,7 +3026,7 @@ impl App {
         }
     }
 
-    /// Start Madify for another profile (a separate window). The new instance creates its own folder.
+    /// Start Mero Browser for another profile (a separate window). The new instance creates its own folder.
     pub(super) fn switch_profile(&self, name: &str) {
         if name == self.current_profile() {
             return;
@@ -3516,7 +3519,7 @@ impl App {
                                 c.round(&rect(r.left + s(12), r.top + s(11), s(44), s(44)), s(14), 0xf01a1522);
                                 c.logo(r.left + s(19), r.top + s(18), s(30));
                             }
-                            let who = self.account.as_ref().map_or("Madify", |a| &a.name);
+                            let who = self.account.as_ref().map_or("Mero Browser", |a| &a.name);
                             c.text(who, &rect(r.left + s(68), r.top + s(10), s(200), s(26)), &self.fonts.title, 0xffffff, LEFT);
                             c.text(&it.text, &RECT { left: r.left + s(68), top: r.top + s(35), right: r.right - s(8), bottom: r.top + s(55) }, &self.fonts.small, 0xffffff, LEFT);
                             continue;

@@ -360,7 +360,7 @@ fn copy(from: &Path, to: &Path, depth: u32, left: &mut u64) -> Result<(), String
     Ok(())
 }
 
-/// Load an extension under development from a folder. Madify works with a copy, so the developer's files are never
+/// Load an extension under development from a folder. Mero Browser works with a copy, so the developer's files are never
 /// changed. `have`: ids that are already installed.
 pub fn open_folder(dir: &Path, from: &Path, have: &[String]) -> Result<(String, Info), String> {
     let m = json(&from.join("manifest.json")).ok_or_else(|| tr("Folder ini tidak berisi manifest.json yang bisa dibaca.").to_string())?;
@@ -465,13 +465,13 @@ pub fn nudge(dir: &Path) {
     }
 }
 
-/// Install Madify's adapter in the extension folder. Safe to run repeatedly.
+/// Install Mero Browser's adapter in the extension folder. Safe to run repeatedly.
 /// `known`: the web engine has loaded this extension before.
 pub fn adapt(dir: &Path, known: bool) -> std::io::Result<()> {
     let file = dir.join("manifest.json");
     let Some(mut m) = json(&file) else { return Ok(()) };
     let mut changed = put(&dir.join("madify-ekstensi.js"), SHIM.as_bytes())?;
-    changed |= put(&dir.join("madify-klik.html"), format!("<!doctype html><title>Madify</title>{TAG}").as_bytes())?;
+    changed |= put(&dir.join("madify-klik.html"), format!("<!doctype html><title>Mero Browser</title>{TAG}").as_bytes())?;
     if m["permissions"].as_array().is_some_and(|l| l.iter().any(|x| x == "userScripts")) {
         changed |= put(&dir.join("madify-skrip.js"), include_bytes!("../assets/skrip.js"))?;
         changed |= put(&dir.join("madify-kode.js"), include_bytes!("../assets/kode.js"))?;
@@ -547,7 +547,7 @@ pub fn fetch(dir: &Path, id: &str, wide: bool) -> Result<Info, String> {
         return Err(bad());
     }
     let raw = http_max("GET", &address(id, "%26installsource%3Dondemand", "redirect"), "", &[], MAX).map_err(|e| match e.as_str() {
-        "HTTP 204" | "HTTP 404" => tr("Chrome Web Store tidak menyediakan ekstensi ini untuk Madify.").into(),
+        "HTTP 204" | "HTTP 404" => tr("Chrome Web Store tidak menyediakan ekstensi ini untuk Mero Browser.").into(),
         _ => e,
     })?;
     let (key, zip) = split(&raw, id).ok_or_else(bad)?;
@@ -640,7 +640,7 @@ fn offered(xml: &str) -> Option<&str> {
     (t.contains("status=\"ok\"") && !v.is_empty()).then_some(v)
 }
 
-/// Prepare a new version of an extension, used the next time Madify opens. Versions that ask for additional
+/// Prepare a new version of an extension, used the next time Mero Browser opens. Versions that ask for additional
 /// permissions are not installed silently.
 pub fn refresh(dir: &Path, id: &str, now: &Info) {
     let ask = address(id, &format!("%26v%3D{}", now.version), "updatecheck");
@@ -649,7 +649,7 @@ pub fn refresh(dir: &Path, id: &str, now: &Info) {
     if offered(&xml).is_none_or(|v| v == now.version) {
         return;
     }
-    // Extensions from old Madify versions have not been approved for the access that replaces `activeTab`.
+    // Extensions from old Mero Browser versions have not been approved for the access that replaces `activeTab`.
     let wide = now.wants.iter().any(|w| w == "<all_urls>") || json(&folder(dir, id).join("manifest.json")).is_some_and(|m| agreed(&m));
     if fetch(dir, id, wide).is_ok_and(|i| i.wants.iter().any(|w| !covered(&now.wants, w))) {
         discard(dir, id);

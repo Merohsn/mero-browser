@@ -26,15 +26,13 @@ pub struct Config {
     user: String,
 }
 
-/// Madify's Client ID. It is public: it appears in the address of the sign-in page.
-const CLIENT_ID: &str = "777756299483-cto76p1607tklavl1kfi418hd6nlncbn.apps.googleusercontent.com";
-
 /// The helper that adds the client secret to token requests (see the server folder), so that the secret is never
-/// part of the app. Sign-in is off while this is empty.
-const SERVER: &str = "https://madify-login.madriztra.workers.dev";
+/// part of the app. Empty: Mero Browser has no helper of its own yet, so Google sign-in and the Drive sync that
+/// hangs off it stay off until the owner supplies his own OAuth client in google.json, or his own worker here.
+const SERVER: &str = "";
 
 /// The sign-in setup: a google.json (a file from Google Cloud) in the data folder or next to the exe when there is
-/// one, otherwise Madify's own Client ID with the helper.
+/// one. Without it there is no sign-in: Mero Browser ships no client of its own.
 pub fn config(dir: &Path) -> Option<Config> {
     let exe = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("google.json")));
     let raw = [Some(dir.join("google.json")), exe].into_iter().flatten().find_map(|p| std::fs::read(p).ok());
@@ -53,7 +51,7 @@ pub fn config(dir: &Path) -> Option<Config> {
 fn own(server: &str) -> Option<Config> {
     let token = FAKE.map(|f| format!("{f}/token")).or_else(|| (!server.is_empty()).then(|| format!("{server}/token")))?;
     Some(Config {
-        id: CLIENT_ID.into(),
+        id: String::new(),
         secret: String::new(),
         auth: "https://accounts.google.com/o/oauth2/v2/auth".into(),
         token,
@@ -146,7 +144,7 @@ pub fn http_max(method: &str, url: &str, headers: &str, body: &[u8], max: usize)
     };
     let e = |e: windows::core::Error| e.to_string();
     unsafe {
-        let s = H(WinHttpOpen(w!("Madify"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
+        let s = H(WinHttpOpen(w!("Mero Browser"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
         let _ = WinHttpSetTimeouts(s.0, 10_000, 10_000, 15_000, 15_000);
         let c = H(WinHttpConnect(s.0, &HSTRING::from(host), port, 0));
         let flags = if tls { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
@@ -213,7 +211,7 @@ fn wait_code(l: &TcpListener, state: &str, stop: &AtomicBool) -> Result<String, 
         let query = text.split_whitespace().nth(1).and_then(|p| p.split_once('?')).map_or("", |p| p.1);
         // Requests without a matching state (favicon, other sites) are ignored.
         let ours = param(query, "state").as_deref() == Some(state);
-        let msg = if ours { "Madify: OK. You can close this tab. / Tab ini boleh ditutup." } else { "Madify" };
+        let msg = if ours { "Mero Browser: OK. You can close this tab. / Tab ini boleh ditutup." } else { "Mero Browser" };
         let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{msg}", msg.len());
         if ours {
             return param(query, "code").ok_or_else(|| "ditolak".into());
@@ -228,7 +226,7 @@ pub fn login(cfg: &Config, stop: &AtomicBool, drive: bool, open: impl FnOnce(&st
     let l = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let back = format!("http://127.0.0.1:{}", l.local_addr().map_err(|e| e.to_string())?.port());
     let (state, verifier) = (random()?, random()?);
-    // Scope drive.appdata: hidden storage just for Madify in the user's Google Drive (for sync).
+    // Scope drive.appdata: hidden storage just for Mero Browser in the user's Google Drive (for sync).
     // access_type=offline + prompt=consent make Google return a refresh token (to sync without signing in again).
     let extra = if drive { "%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.appdata&access_type=offline&prompt=consent" } else { "&prompt=select_account" };
     open(&format!(

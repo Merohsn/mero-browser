@@ -19,7 +19,7 @@ struct Saved {
     /// Its icon shows on the toolbar. Old extensions (without this field) are shown as well.
     #[serde(default = "yes")]
     pin: bool,
-    /// See `Ext::stale`. Saved so that it is not lost when Madify closes before any site is opened.
+    /// See `Ext::stale`. Saved so that it is not lost when Mero Browser closes before any site is opened.
     #[serde(default)]
     stale: bool,
 }
@@ -321,7 +321,7 @@ impl App {
         }
     }
 
-    /// Download and prepare an extension internally (not as a file download). Used by the "Install in Madify"
+    /// Download and prepare an extension internally (not as a file download). Used by the "Install in Mero Browser"
     /// button and when a `.crx` package is caught among the downloads.
     pub(super) fn fetch_ext(&mut self, id: String) {
         if self.private || self.live_exts().any(|(_, e)| e.id == id) {
@@ -548,7 +548,7 @@ impl App {
         } else if self.ext_busy.is_some() {
             "Mengunduh…"
         } else {
-            "Pasang di Madify"
+            "Pasang di Mero Browser"
         })
     }
 
@@ -588,7 +588,7 @@ impl App {
         }
         let y1 = y0 + s(100);
         if list.is_empty() {
-            let m = if self.private { "Ekstensi tidak berjalan di jendela privat." } else { "Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Madify." };
+            let m = if self.private { "Ekstensi tidak berjalan di jendela privat." } else { "Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Mero Browser." };
             self.empty(&c, rect(x, y1, w, s(160)), "\u{EA86}", tr(m));
         }
         for (at, i) in list.into_iter().enumerate() {

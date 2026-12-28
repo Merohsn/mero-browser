@@ -117,7 +117,7 @@ pub fn why_failed(code: i32) -> Option<(&'static str, &'static str)> {
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
         | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
-        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => Some(("Koneksi ke situs ini tidak aman", "Sertifikatnya bermasalah, jadi Madify tidak membukanya")),
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => Some(("Koneksi ke situs ini tidak aman", "Sertifikatnya bermasalah, jadi Mero Browser tidak membukanya")),
         COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE
         | COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET
         | COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED
@@ -470,7 +470,7 @@ fn run_in(web: &ICoreWebView2, session: &str, ctx: i64, id: i64, method: &str, a
     devtools(web, session, method, args, move |r| {
         let e = r.map(|mut r| r["exceptionDetails"].take()).unwrap_or_default();
         if let Some(e) = e["exception"]["description"].as_str().or(e["text"].as_str()) {
-            let js = format!("console.error('Madify:',{})", serde_json::json!(e));
+            let js = format!("console.error('Mero Browser:',{})", serde_json::json!(e));
             devtools(&w, &s, "Runtime.evaluate", serde_json::json!({ "expression": js, "contextId": ctx }), |_| ());
         }
     });
@@ -500,7 +500,7 @@ pub struct View {
     still: Slot,
     /// Site whose pages are dark on their own, so they are not darkened again. Empty: none.
     unlit: Slot,
-    /// The next navigation was asked for by Madify itself: the address box, a bookmark, a new tab.
+    /// The next navigation was asked for by Mero Browser itself: the address box, a bookmark, a new tab.
     ours: std::rc::Rc<Cell<bool>>,
 }
 
@@ -779,7 +779,7 @@ impl View {
                         let link: String = if flag(|p| on.HasLinkUri(p)) { read(|p| on.LinkUri(p)).into() } else { String::new() };
                         let mut at = windows::Win32::Foundation::POINT::default();
                         a.Location(&mut at)?;
-                        // Madify draws the menu itself; the engine waits for the answer.
+                        // Mero Browser draws the menu itself; the engine waits for the answer.
                         let ask = std::rc::Rc::new(PageAsk { hold: a.GetDeferral()?, args: a.clone() });
                         a.SetHandled(true)?;
                         post(Ev::PageMenu(id, PageMenu { ask, items, at, link, text: text.split_whitespace().collect::<Vec<_>>().join(" ") }));
@@ -1051,12 +1051,12 @@ impl View {
         Ok(())
     }
 
-    /// Madify introduces itself as Madify, not Edge: the Edg/ token is removed from the user agent and the brand
+    /// Mero Browser introduces itself as Mero Browser, not Edge: the Edg/ token is removed from the user agent and the brand
     /// list (Sec-CH-UA, navigator.userAgentData) is replaced.
     fn identity(&self) -> Res<()> {
         unsafe {
             let set: ICoreWebView2Settings2 = self.web.Settings()?.cast()?;
-            set.SetIsBuiltInErrorPageEnabled(false)?; // replaced by Madify's error page
+            set.SetIsBuiltInErrorPageEnabled(false)?; // replaced by Mero Browser's error page
             // WebView2's built-in password manager: offer to save credentials and fill them in. Its storage is
             // encrypted by the web engine (DPAPI) in the profile; private windows still store nothing. if-let
             // keeps this safe on old WebView2 runtimes.
@@ -1071,13 +1071,13 @@ impl View {
             let full = version();
             let full = full.split(' ').next().unwrap_or("").to_string();
             let major = full.split('.').next().unwrap_or("");
-            // "Google Chrome" is included so that sites (the Chrome Web Store among them) recognize Madify as an
-            // ordinary Chromium browser, not as Edge or an unknown browser; "Madify" stays as its real identity.
+            // "Google Chrome" is included so that sites (the Chrome Web Store among them) recognize Mero Browser as an
+            // ordinary Chromium browser, not as Edge or an unknown browser; "Mero Browser" stays as its real identity.
             let list = |engine: &str, own: &str, other: &str| {
                 serde_json::json!([
                     { "brand": "Chromium", "version": engine },
                     { "brand": "Google Chrome", "version": engine },
-                    { "brand": "Madify", "version": own },
+                    { "brand": "Mero Browser", "version": own },
                     { "brand": "Not_A Brand", "version": other },
                 ])
             };
@@ -1086,7 +1086,7 @@ impl View {
             let fix = BRANDS_JS.replace("$FULL", me).replace("$MAJOR", me.split('.').next().unwrap_or("1"));
             let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
             self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(fix), &done)?;
-            // Chrome Web Store: remove the "switch to Chrome" pitches so that Madify's own flow is what shows.
+            // Chrome Web Store: remove the "switch to Chrome" pitches so that Mero Browser's own flow is what shows.
             let d3 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
             self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(STOREFIX), &d3)?;
             let d5 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
@@ -1118,7 +1118,7 @@ impl View {
             self.web.CallDevToolsProtocolMethod(windows::core::w!("Emulation.setUserAgentOverride"), &HSTRING::from(meta.to_string()), None)
         }
     }
-    /// Sites that support dark mode follow Madify's theme.
+    /// Sites that support dark mode follow Mero Browser's theme.
     pub fn post_msg(&self, json: &str) {
         let _ = unsafe { self.web.PostWebMessageAsJson(&HSTRING::from(json)) };
     }
@@ -1569,7 +1569,7 @@ impl View {
         };
     }
 
-    /// Give open DevTools windows Madify's colors.
+    /// Give open DevTools windows Mero Browser's colors.
     pub fn dress_tools(&self) {
         let web = self.web.clone();
         devtools(&self.web, "", "Target.getTargets", serde_json::json!({ "filter": [{}] }), move |r| {
@@ -1821,17 +1821,17 @@ const g=Object.getOwnPropertyDescriptor(P,'brands'),h=P.getHighEntropyValues,j=P
 cv=l=>{const c=l.find(b=>/Chromium/.test(b.brand));return c?c.version:'$MAJOR'},
 f=(l,v)=>{let o=l.filter(b=>!/Edge/.test(b.brand));
 if(!o.some(b=>/Google Chrome/.test(b.brand)))o=o.concat({brand:'Google Chrome',version:cv(l)});
-if(!o.some(b=>/Madify/.test(b.brand)))o=o.concat({brand:'Madify',version:v});return o},
+if(!o.some(b=>/Mero Browser/.test(b.brand)))o=o.concat({brand:'Mero Browser',version:v});return o},
 w=o=>{if(o.brands)o.brands=f(o.brands,'$MAJOR');if(o.fullVersionList)o.fullVersionList=f(o.fullVersionList,'$FULL');return o};
 Object.defineProperty(P,'brands',{...g,get(){return f(g.get.call(this),'$MAJOR')}});
 P.getHighEntropyValues=function(x){return h.call(this,x).then(w)};P.toJSON=function(){return w(j.call(this))}})()"#;
 
 /// On the Chrome Web Store, Google shows a "Switch to Chrome" banner, promo popups, and an "Add to Chrome" button
-/// to non-Chrome browsers. Madify has its own "Install in Madify" button in the address box, so all of those are
-/// hidden to keep the store page clean and the identity Madify's.
+/// to non-Chrome browsers. Mero Browser has its own "Install in Mero Browser" button in the address box, so all of those are
+/// hidden to keep the store page clean and the identity Mero Browser's.
 const STOREFIX: &str = r#"(()=>{try{
 if(!/(^|\.)chromewebstore\.google\.com$/.test(location.hostname))return;
-// The "Add to Chrome" button, in any language, opens Madify's installation. Without this the web engine
+// The "Add to Chrome" button, in any language, opens Mero Browser's installation. Without this the web engine
 // shows its own dialog, which says Microsoft Edge.
 addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('button,[role=button]');
@@ -1978,7 +1978,7 @@ fn private_bytes(pid: u32) -> Option<u64> {
 
 /// Process names and their private memory (the same number as the Memory column in Task Manager).
 pub fn memory_report(env: Option<&Env>) -> Vec<(String, u64)> {
-    let mut out = vec![("Aplikasi Madify (Rust)".to_string(), private_bytes(std::process::id()).unwrap_or(0))];
+    let mut out = vec![("Aplikasi Mero Browser (Rust)".to_string(), private_bytes(std::process::id()).unwrap_or(0))];
     let Some(list) = env
         .and_then(|e| e.cast::<ICoreWebView2Environment8>().ok())
         .and_then(|e| unsafe { e.GetProcessInfos().ok() })
