@@ -599,3 +599,4 @@ Kata sandi untuk {} diisi dari vault KeePass.|Filled the password for {} from th
 Vault ini memakai format KDBX 3 yang lama. Tingkatkan dulu di KeePassXC.|This vault uses the old KDBX 3 format. Upgrade it in KeePassXC first.|تستخدم هذه الخزنة صيغة KDBX 3 القديمة. قم بترقيتها في KeePassXC أولاً.
 Isi kata sandi dari KeePass|Fill the login from KeePass|إدخال كلمة المرور من خزنة KeePass
 Halaman ini tidak punya kolom kata sandi, jadi tidak ada yang diisi.|This page has no password field, so nothing was filled.|لا تحتوي هذه الصفحة على حقل كلمة مرور، لذلك لم يتم إدخال شيء.
+Belum ada vault KeePass. Pilih berkasnya dulu di Pengaturan.|There is no KeePass vault yet. Choose the file in Settings first.|لا توجد خزنة KeePass بعد. اختر الملف من الإعدادات أولاً.

@@ -403,7 +403,7 @@ enum Hit {
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Side, Back, Forward, Reload, Home, Star, Reader, Translate, Media, Menu, Omni, Tool(u8),
     Mark(usize), Folder(usize), MoreMarks(usize), Wall, Row(usize), RowDel(usize), ClearHistory, AddMark, Seek, SeekClear, Bar,
     Close, Max, Min, Meter, Burn, Shield, Nav(usize), Set(u8, u8), Group(u8),
-    Downloads, PickDns, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Intro(u8), Login, Logout,
+    Downloads, PickDns, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Intro(u8), Login, Logout, KdbxFill,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -686,6 +686,8 @@ pub struct App {
     kdbx_first: Option<String>,
     /// The entry a fill is waiting for an answer about.
     kdbx_title: Option<String>,
+    /// The user asked for a fill while the vault was still locked: open it, then fill.
+    kdbx_then_fill: bool,
     /// When the last periodic sync ran. None = run it on the next tick.
     last_sync: Option<Instant>,
     /// The new version on offer, and whether its installer is being downloaded.
@@ -895,6 +897,7 @@ impl App {
             kdbx_path: None,
             kdbx_first: None,
             kdbx_title: None,
+            kdbx_then_fill: false,
             last_sync: None,
             news: None,
             fetching: false,
@@ -1640,6 +1643,17 @@ impl App {
     }
     /// Put the vault's login for the page in front of the user into that page, on demand only.
     fn kdbx_fill(&mut self) {
+        if self.kdbx.is_none() {
+            // A vault is set up but still locked: ask for its master password, then fill.
+            if self.set.kdbx.is_empty() {
+                self.modals.push(Modal::Msg(tr("Belum ada vault KeePass. Pilih berkasnya dulu di Pengaturan.").into()));
+            } else {
+                self.kdbx_path = Some(PathBuf::from(self.set.kdbx.clone()));
+                self.kdbx_then_fill = true;
+                self.open_ask_pass(KDBX_OPEN);
+            }
+            return;
+        }
         let url = self.cur().url.clone();
         let item = match self.kdbx.as_ref().and_then(|v| v.find(&url)) {
             Some(i) => i,
@@ -2415,12 +2429,21 @@ impl App {
                         self.set.kdbx = path.display().to_string();
                         self.save_settings();
                         self.kdbx = Some(v);
+                        if std::mem::take(&mut self.kdbx_then_fill) {
+                            // The key in the address box was pressed while the vault was locked.
+                            self.kdbx_fill();
+                            return;
+                        }
                         trf("Vault KeePass terbuka: {} kata sandi.", &[&n])
                     }
                     Err(e) if e == crate::kpass::OLDER => {
+                        self.kdbx_then_fill = false;
                         tr("Vault ini memakai format KDBX 3 yang lama. Tingkatkan dulu di KeePassXC.").into()
                     }
-                    Err(_) => tr("Vault KeePass itu tidak bisa dibuka. Periksa kata sandi utamanya.").into(),
+                    Err(_) => {
+                        self.kdbx_then_fill = false;
+                        tr("Vault KeePass itu tidak bisa dibuka. Periksa kata sandi utamanya.").into()
+                    }
                 };
                 self.modals.push(Modal::Msg(m));
             }
@@ -3713,6 +3736,7 @@ impl App {
                 }
             }
             (0, Some(Hit::Omni)) => self.focus_url(),
+            (0, Some(Hit::KdbxFill)) => self.command(Cmd::KdbxFill),
             (0, Some(Hit::Seek)) => self.focus_seek(),
             (0, Some(Hit::Bar)) => {
                 if let Some((_, top, size)) = self.bar() {

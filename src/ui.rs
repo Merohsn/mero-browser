@@ -360,8 +360,30 @@ impl App {
     /// Width of the space for icons at the right end of the address box.
     pub(super) fn omni_icons(&self) -> i32 {
         let web = self.tabs[self.active].page == Page::Web;
-        let n = (web && self.tool(TRANSLATE)) as i32 + (web && !self.private && self.tool(STAR)) as i32 + (web && self.tabs[self.active].readable) as i32 + self.has_media() as i32;
+        let n = (web && self.tool(TRANSLATE)) as i32
+            + (web && !self.private && self.tool(STAR)) as i32
+            + (web && self.tabs[self.active].readable) as i32
+            + self.has_media() as i32
+            + self.kdbx_key() as i32;
         self.s(8 + 30 * n)
+    }
+
+    /// Whether the address box shows the KeePass key: a vault is set up, and either it is still locked or it holds a
+    /// login for this site.
+    pub(super) fn kdbx_key(&self) -> bool {
+        if self.tabs[self.active].page != Page::Web || self.set.kdbx.is_empty() {
+            return false;
+        }
+        self.kdbx.is_none() || self.kdbx_login().is_some()
+    }
+
+    /// The vault's login for the page in front, when the vault is open and holds one for that site.
+    pub(super) fn kdbx_login(&self) -> Option<crate::kpass::Item> {
+        let t = &self.tabs[self.active];
+        if t.page != Page::Web {
+            return None;
+        }
+        self.kdbx.as_ref().and_then(|v| v.find(&t.url))
     }
 
     pub(super) fn omni_rect(&self, w: i32) -> RECT {
@@ -861,25 +883,31 @@ impl App {
             _ => ("\u{E721}", k.dim),
         };
         c.text(g, &rect(o.left + s(9), o.top, s(22), s(34)), &self.fonts.icon, fg, CENTER);
+        // One rule for the whole strip: right to left, 30 px apart, so another icon only takes its own room.
         let starred = !self.private && self.tool(STAR);
-        if page == Page::Web && self.tool(TRANSLATE) {
-            let x = o.right - s(if starred { 64 } else { 34 });
-            let on = self.tabs[self.active].translated || self.tabs[self.active].translating;
-            self.button(&c, rect(x, o.top + s(3), s(28), s(28)), "\u{F2B7}", Hit::Translate, true, Some(if on { ac } else { k.dim }));
+        let marked = self.marks.iter().any(|m| m.url == url);
+        let mut icons: Vec<(&str, Hit, u32)> = Vec::new();
+        if page == Page::Web && starred {
+            icons.push((if marked { "\u{E735}" } else { "\u{E734}" }, Hit::Star, if marked { ac } else { k.dim }));
         }
-        if self.has_media() {
-            let x = o.right - self.omni_icons() + s(4);
-            let busy = self.tabs[self.active].media_wait > 0;
-            self.button(&c, rect(x, o.top + s(3), s(28), s(28)), if busy { "\u{E916}" } else { "\u{E714}" }, Hit::Media, true, Some(ac));
+        if page == Page::Web && self.tool(TRANSLATE) {
+            let on = self.tabs[self.active].translated || self.tabs[self.active].translating;
+            icons.push(("\u{F2B7}", Hit::Translate, if on { ac } else { k.dim }));
+        }
+        if self.kdbx_key() {
+            // White while the vault is locked, accent once it is open: the colour says whether a fill will work.
+            icons.push(("\u{E192}", Hit::KdbxFill, if self.kdbx.is_some() { ac } else { k.dim }));
         }
         if page == Page::Web && self.tabs[self.active].readable {
-            let x = o.right - self.omni_icons() + s(if self.has_media() { 34 } else { 4 });
-            self.button(&c, rect(x, o.top + s(3), s(28), s(28)), "\u{E736}", Hit::Reader, true, Some(k.dim));
+            icons.push(("\u{E736}", Hit::Reader, k.dim));
         }
-        if page == Page::Web && starred {
-            let marked = self.marks.iter().any(|m| m.url == url);
-            let (g, col) = if marked { ("\u{E735}", ac) } else { ("\u{E734}", k.dim) };
-            self.button(&c, rect(o.right - s(34), o.top + s(3), s(28), s(28)), g, Hit::Star, true, Some(col));
+        if self.has_media() {
+            let busy = self.tabs[self.active].media_wait > 0;
+            icons.push((if busy { "\u{E916}" } else { "\u{E714}" }, Hit::Media, ac));
+        }
+        for (n, (g, hit, col)) in icons.into_iter().enumerate() {
+            let x = o.right - self.s(34 + 30 * n as i32);
+            self.button(&c, rect(x, o.top + s(3), s(28), s(28)), g, hit, true, Some(col));
         }
 
         let offer = std::mem::take(&mut self.offer_w);
