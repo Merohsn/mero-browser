@@ -210,7 +210,7 @@ fn table(list: &[Login]) -> String {
 /// PBKDF2-HMAC-SHA256 through the system library, so no new dependency and no hand-written crypto.
 fn derive(phrase: &[u8], salt: &[u8], rounds: u64) -> Option<[u8; 32]> {
     use std::ffi::c_void;
-    use windows::core::s;
+    use windows::core::{s, w};
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
     let lib = unsafe { LoadLibraryExW(w!("bcrypt.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.ok()?;
     type Open = unsafe extern "system" fn(*mut *mut c_void, *const u16, *const u16, u32) -> i32;
@@ -330,6 +330,21 @@ mod tests {
         assert!(read(b"<html></html>").is_none() && read(b"").is_none() && read(b"url,title\nhttps://a.b,x").is_none());
         assert_eq!(site("https://user:x@a.b/"), Some("https://a.b/".into()));
         assert_eq!(site("https://a'b.c/"), None);
+    }
+
+    #[test]
+    fn vault_round_trip() {
+        let list = vec![
+            Login { site: "https://a.test/".into(), user: "budi".into(), pass: "rahasia, \"x\"".into() },
+            Login { site: "https://b.test/".into(), user: String::new(), pass: "dua\nbaris".into() },
+        ];
+        let file = vault(&list, "kata sandi uji").unwrap();
+        assert!(is_vault(&file) && !String::from_utf8_lossy(&file).contains("rahasia"));
+        let back = unvault(&file, "kata sandi uji").unwrap();
+        let got: Vec<_> = back.iter().map(|l| (l.site.as_str(), l.user.as_str(), l.pass.as_str())).collect();
+        assert_eq!(got, [("https://a.test/", "budi", "rahasia, \"x\""), ("https://b.test/", "", "dua\nbaris")]);
+        assert!(unvault(&file, "salah").is_none());
+        assert!(!is_vault(b"name,url,username,password\r\n"));
     }
 
     #[test]
