@@ -14,7 +14,8 @@ pub(super) const AWAKE_MAX: usize = 100;
 pub(super) const FOLDER_NAME: u8 = 253;
 pub(super) const MARK_NAME: u8 = 251;
 /// The password prompt for an encrypted vault file.
-pub(super) const PASS_PHRASE: u8 = 254;
+/// The password prompt for an encrypted vault file. 250-255 are the name dialogs, 0-18 the settings rows.
+pub(super) const PASS_PHRASE: u8 = 200;
 /// This much of a folder shows in its menu; the rest is on the Bookmarks page.
 const FOLDER_SHOW: usize = 14;
 

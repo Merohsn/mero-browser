@@ -127,8 +127,14 @@ mod tests {
             include_str!("../setup/src/main.rs"),
             include_str!("../setup/src/work.rs"),
         ] {
-            for part in src.split("tr(\"").skip(1).chain(src.split("trf(\"").skip(1)) {
-                let key = part.split('"').next().unwrap_or("").replace("\\u{", "");
+            // Only real calls: `push_str("` and the like end in the same four characters.
+            let bytes = src.as_bytes();
+            let calls = src.match_indices("tr(\"").map(|(at, _)| (at, 4)).chain(src.match_indices("trf(\"").map(|(at, _)| (at, 5)));
+            for (at, skip) in calls {
+                if at > 0 && ((bytes[at - 1] as char).is_ascii_alphanumeric() || bytes[at - 1] == b'_') {
+                    continue;
+                }
+                let key = src[at + skip..].split('"').next().unwrap_or("").replace("\\u{", "");
                 assert!(table().contains_key(key.as_str()), "belum diterjemahkan: {key}");
             }
         }
