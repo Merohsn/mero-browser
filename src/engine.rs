@@ -1624,6 +1624,13 @@ impl View {
         let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
         let _ = unsafe { self.web.CallDevToolsProtocolMethod(windows::core::w!("Runtime.evaluate"), &HSTRING::from(ask.to_string()), &done) };
     }
+    /// Put a login into the page's first sign-in form.
+    pub fn fill_login(&self, user: &str, pass: &str) {
+        let js = crate::kpass::fill_js(user, pass);
+        let ask = serde_json::json!({ "expression": js, "userGesture": true, "returnByValue": true });
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = unsafe { self.web.CallDevToolsProtocolMethod(windows::core::w!("Runtime.evaluate"), &HSTRING::from(ask.to_string()), &done) };
+    }
     /// Ask whether this page is a long read that suits Reader Mode.
     pub fn ask_readable(&self, id: u64) {
         // Not ExecuteScript: WebView2 counts that as a user gesture, which would let the site play sound.

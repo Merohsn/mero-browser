@@ -9,6 +9,9 @@ use keepass::config::DatabaseConfig;
 use keepass::db::{Entry, Group, Value};
 use keepass::{Database, DatabaseKey};
 
+/// The reason given for a vault written by KeePass 2 or KeePassXC in the old KDBX 3 format.
+pub const OLDER: &str = "older format";
+
 /// One login from the vault.
 #[derive(Clone, Default)]
 pub struct Item {
@@ -53,7 +56,21 @@ fn put_field(e: &mut Entry, key: &str, value: &str) {
 
 impl Vault {
     /// Open a vault. `keyfile` is optional; a vault made with both needs both.
+    ///
+    /// KDBX 3 and older are refused: the crate can read them but cannot write them, and a vault that opens and then
+    /// silently refuses to save is worse than one that says plainly that it is too old.
     pub fn open(path: &Path, password: &str, keyfile: Option<&Path>) -> Result<Vault, String> {
+        let mut head = [0u8; 12];
+        {
+            use std::io::Read;
+            let mut probe = std::fs::File::open(path).map_err(|e| e.to_string())?;
+            if probe.read_exact(&mut head).is_ok() {
+                let major = u16::from_le_bytes([head[10], head[11]]);
+                if major < 4 {
+                    return Err(OLDER.to_string());
+                }
+            }
+        }
         let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
         let mut key = DatabaseKey::new().with_password(password);
         if let Some(k) = keyfile {
@@ -133,6 +150,19 @@ impl Vault {
     }
 }
 
+/// The page script that puts a login into the first sign-in form, and says whether it found one.
+pub fn fill_js(user: &str, pass: &str) -> String {
+    let q = |v: &str| serde_json::to_string(v).unwrap_or_else(|_| "\"\"".to_string());
+    let mut js = String::from("(function(){var u=");
+    js.push_str(&q(user));
+    js.push_str(",p=");
+    js.push_str(&q(pass));
+    js.push_str(
+        ";var pw=document.querySelector('input[type=password]');if(!pw)return false;var form=pw.form||document;function set(el,v){var d=Object.getOwnPropertyDescriptor(el.constructor.prototype,'value');if(d&&d.set){d.set.call(el,v);}else{el.value=v;}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}var un=form.querySelector('input[type=text],input[type=email],input[type=tel],input:not([type])');if(un){set(un,u);}set(pw,p);pw.focus();return true;})()",
+    );
+    js
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,6 +202,16 @@ mod tests {
         let again = Vault::open(&path, "correct horse", None).unwrap();
         assert_eq!(again.items().len(), 2);
         assert!(Vault::open(&path, "salah", None).is_err());
+        // A KDBX 3 header is refused before any password is tried.
+        let old = std::env::temp_dir().join(format!("mero-kdbx3-{}.kdbx", std::process::id()));
+        let mut head = vec![0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5, 0x01, 0x00, 0x03, 0x00];
+        head.extend_from_slice(&[0u8; 64]);
+        std::fs::write(&old, &head).unwrap();
+        assert_eq!(Vault::open(&old, "apa saja", None).err(), Some(OLDER.to_string()));
+        let _ = std::fs::remove_file(&old);
+        let js = fill_js("budi", "ka\"ta");
+        assert!(js.contains("\"budi\"") && js.contains("ka\\\"ta"));
+        assert!(js.contains("input[type=password]"));
         let _ = std::fs::remove_file(&path);
     }
 }

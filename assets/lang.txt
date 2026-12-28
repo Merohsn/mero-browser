@@ -594,3 +594,6 @@ Vault KeePass itu tidak bisa dibuka. Periksa kata sandi utamanya.|That KeePass v
 Vault KeePass baru dibuat dan terbuka.|New KeePass vault created and open.|تم إنشاء خزنة KeePass الجديدة وفتحها.
 Vault KeePass tidak bisa dibuat di berkas itu.|The KeePass vault could not be created at that file.|تعذر إنشاء خزنة KeePass في ذلك الملف.
 Kata sandi kedua tidak sama. Vault tidak dibuat.|The second password did not match. No vault was created.|كلمتا المرور غير متطابقتين. لم يتم إنشاء الخزنة.
+Tidak ada kata sandi di vault KeePass untuk situs ini.|The KeePass vault has no login for this site.|لا توجد كلمة مرور لهذا الموقع في خزنة KeePass.
+Kata sandi untuk {} diisi dari vault KeePass.|Filled the password for {} from the KeePass vault.|تم إدخال كلمة مرور {} من خزنة KeePass.
+Vault ini memakai format KDBX 3 yang lama. Tingkatkan dulu di KeePassXC.|This vault uses the old KDBX 3 format. Upgrade it in KeePassXC first.|تستخدم هذه الخزنة صيغة KDBX 3 القديمة. قم بترقيتها في KeePassXC أولاً.

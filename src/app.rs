@@ -84,7 +84,7 @@ pub enum Cmd {
     NewTab, CloseTab, Reopen, NextTab, PrevTab, TabN(usize), FocusUrl, Reload, Back, Forward, Home,
     Star, History, Bookmarks, Downloads, Settings, Memory, Private, ToggleBar, Fullscreen, Print, SavePage,
     ZoomIn, ZoomOut, ZoomReset, Quit, Burn, Unfull,
-    Pip, SideTabs, Extensions, Reader, Translate, Media,
+    Pip, SideTabs, Extensions, Reader, Translate, Media, KdbxFill,
 }
 
 pub enum ExtEv {
@@ -1620,6 +1620,34 @@ impl App {
         }
         ok
     }
+    /// Put the vault's login for the page in front of the user into that page, on demand only.
+    fn kdbx_fill(&mut self) {
+        let url = self.cur().url.clone();
+        let item = match self.kdbx.as_ref().and_then(|v| v.find(&url)) {
+            Some(i) => i,
+            None => {
+                self.modals.push(Modal::Msg(tr("Tidak ada kata sandi di vault KeePass untuk situs ini.").into()));
+                return;
+            }
+        };
+        let filled = {
+            let t = self.cur();
+            match (t.page, &t.view) {
+                (Page::Web, Some(v)) => {
+                    v.fill_login(&item.user, &item.pass);
+                    true
+                }
+                _ => false,
+            }
+        };
+        let m = if filled {
+            trf("Kata sandi untuk {} diisi dari vault KeePass.", &[&item.title])
+        } else {
+            tr("Buka halaman web dulu untuk memakai fitur ini.").into()
+        };
+        self.modals.push(Modal::Msg(m));
+    }
+
     fn save_settings(&mut self) {
         if !self.private {
             Self::store(&self.dir, &mut self.save_warned, &mut self.modals, "pengaturan.json", &self.set);
@@ -2350,6 +2378,9 @@ impl App {
                         self.kdbx = Some(v);
                         trf("Vault KeePass terbuka: {} kata sandi.", &[&n])
                     }
+                    Err(e) if e == crate::kpass::OLDER => {
+                        tr("Vault ini memakai format KDBX 3 yang lama. Tingkatkan dulu di KeePassXC.").into()
+                    }
                     Err(_) => tr("Vault KeePass itu tidak bisa dibuka. Periksa kata sandi utamanya.").into(),
                 };
                 self.modals.push(Modal::Msg(m));
@@ -3038,6 +3069,7 @@ impl App {
                     self.load_icons();
                 }
             }
+            Cmd::KdbxFill => self.kdbx_fill(),
             Cmd::History => self.open_page(Page::History),
             Cmd::Bookmarks => self.open_page(Page::Bookmarks),
             Cmd::Settings => self.open_page(Page::Settings),
