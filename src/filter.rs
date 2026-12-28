@@ -1,0 +1,185 @@
+//! The host-side filter: Brave's `adblock` engine (MPL-2.0, unmodified dependency) fed with EasyList and EasyPrivacy.
+//!
+//! Why the host: an extension inside the web engine can only use declarativeNetRequest, which has no cosmetic
+//! filtering, no scriptlets and no removeparam. The host sees the request before it leaves, so it can use the same
+//! engine uBlock Origin's rules are written for.
+//!
+//! Compiling the lists takes hundreds of milliseconds, so the result is serialized next to the data and loaded back
+//! on later starts. The lists themselves travel with the program as a zip and are unpacked once.
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
+
+use adblock::engine::Engine;
+use adblock::lists::{FilterSet, ParseOptions};
+use adblock::request::Request;
+
+/// The lists the engine is built from, in the order they are added.
+const LISTS: [&str; 2] = ["easylist.txt", "easyprivacy.txt"];
+/// The zip that carries them, built into the program.
+const PACK: &[u8] = include_bytes!("../assets/lists.zip");
+
+/// What the owner asked to see: how many requests were looked at, how many were blocked, and how long the checks
+/// took together, so the cost of a host-side filter can be compared with the engine's own rules.
+#[derive(Clone, Copy, Default)]
+pub struct Counts {
+    pub checked: u64,
+    pub blocked: u64,
+    pub micros: u64,
+}
+
+static ENGINE: OnceLock<Mutex<Option<Engine>>> = OnceLock::new();
+static COUNTS: Mutex<Counts> = Mutex::new(Counts { checked: 0, blocked: 0, micros: 0 });
+static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn slot() -> &'static Mutex<Option<Engine>> {
+    ENGINE.get_or_init(|| Mutex::new(None))
+}
+
+/// Whether the host filter is doing the blocking in this session.
+pub fn on() -> bool {
+    ON.load(std::sync::atomic::Ordering::Relaxed) && ready()
+}
+
+pub fn set_on(v: bool) {
+    ON.store(v, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The engine is built and can answer.
+pub fn ready() -> bool {
+    slot().lock().map(|e| e.is_some()).unwrap_or(false)
+}
+
+pub fn counts() -> Counts {
+    COUNTS.lock().map(|c| *c).unwrap_or_default()
+}
+
+pub fn reset_counts() {
+    if let Ok(mut c) = COUNTS.lock() {
+        *c = Counts::default();
+    }
+}
+
+/// Where the unpacked lists and the compiled cache live.
+fn home(dir: &Path) -> PathBuf {
+    dir.join("penyaring")
+}
+
+/// Unpack the lists that travel with the program. `true` when they were just written.
+fn unpack(dir: &Path) -> bool {
+    let home = home(dir);
+    if LISTS.iter().all(|n| home.join(n).is_file()) {
+        return false;
+    }
+    let zip = home.join("daftar.zip");
+    if std::fs::create_dir_all(&home).is_err() || std::fs::write(&zip, PACK).is_err() {
+        return false;
+    }
+    let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\tar.exe");
+    let ok = std::process::Command::new(tar)
+        .arg("-xf")
+        .arg(&zip)
+        .arg("-C")
+        .arg(&home)
+        .creation_flags(0x0800_0000)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let _ = std::fs::remove_file(&zip);
+    ok
+}
+
+fn build(dir: &Path) -> Option<Engine> {
+    let home = home(dir);
+    let cache = home.join("mesin.bin");
+    // A compiled cache from this crate version loads in a moment; anything else is rebuilt from the lists.
+    if let Ok(bytes) = std::fs::read(&cache) {
+        let mut engine = Engine::default();
+        if engine.deserialize(&bytes).is_ok() {
+            return Some(engine);
+        }
+    }
+    let mut set = FilterSet::new(false);
+    let mut any = false;
+    for name in LISTS {
+        if let Ok(text) = std::fs::read_to_string(home.join(name)) {
+            set.add_filter_list(text, ParseOptions::default());
+            any = true;
+        }
+    }
+    if !any {
+        return None;
+    }
+    let engine = Engine::new_with_filter_set(set);
+    if let Ok(bytes) = engine.serialize() {
+        let _ = std::fs::write(&cache, bytes);
+    }
+    Some(engine)
+}
+
+/// Unpack the lists and compile the engine, off the interface thread. Safe to call once at startup.
+pub fn start(dir: PathBuf) {
+    std::thread::spawn(move || {
+        if unpack(&dir) || !home(&dir).join("mesin.bin").is_file() {
+            let engine = build(&dir);
+            if let Ok(mut slot) = slot().lock() {
+                *slot = engine;
+            }
+        } else if let Ok(mut slot) = slot().lock() {
+            *slot = build(&dir);
+        }
+    });
+}
+
+/// Should this request be blocked? Counted, so the cost can be measured on a real machine.
+pub fn blocked(url: &str, page: &str, kind: &str, method: &str) -> bool {
+    let Ok(slot) = slot().lock() else { return false };
+    let Some(engine) = slot.as_ref() else { return false };
+    let started = Instant::now();
+    let answer = Request::new(url, page, kind, method).map(|r| engine.check_network_request(&r).should_block()).unwrap_or(false);
+    if let Ok(mut c) = COUNTS.lock() {
+        c.checked += 1;
+        c.blocked += answer as u64;
+        c.micros += started.elapsed().as_micros() as u64;
+    }
+    answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The engine compiles from the lists that travel with the program and answers the obvious cases. This is also
+    /// where the per-request cost is measured: the log line says how long one check takes on the build machine.
+    #[test]
+    fn penyaring() {
+        let dir = std::env::temp_dir().join(format!("mero-penyaring-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(unpack(&dir), "the lists travel with the program");
+        let started = Instant::now();
+        let engine = build(&dir).expect("engine");
+        let build_ms = started.elapsed().as_millis();
+        let page = "https://news.example.com/story";
+        let check = |url: &str, kind: &str| {
+            Request::new(url, page, kind, "GET").map(|r| engine.check_network_request(&r).should_block()).unwrap_or(false)
+        };
+        assert!(check("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", "script"), "a known ad script is blocked");
+        assert!(check("https://doubleclick.net/ad/1x1.gif", "image"), "a known ad host is blocked");
+        assert!(!check("https://news.example.com/style.css", "stylesheet"), "the page's own files are not blocked");
+        let n = 2000;
+        let started = Instant::now();
+        for i in 0..n {
+            let url = format!("https://cdn{}.example.com/app.{}.js", i % 7, i);
+            let _ = Request::new(&url, page, "script", "GET").map(|r| engine.check_network_request(&r));
+        }
+        let per = started.elapsed().as_micros() as f64 / n as f64;
+        println!("penyaring: build {} ms, {:.2} us per check", build_ms, per);
+        // The cached copy must load back, or every start pays the compile.
+        assert!(home(&dir).join("mesin.bin").is_file());
+        let mut again = Engine::default();
+        assert!(again.deserialize(&std::fs::read(home(&dir).join("mesin.bin")).unwrap()).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

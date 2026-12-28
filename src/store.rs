@@ -46,6 +46,10 @@ pub struct Settings {
     pub updates: bool,
     /// The KeePass vault (.kdbx) the user chose; empty = none yet.
     pub kdbx: String,
+    /// The host-side filter (Brave's engine) does the blocking instead of the engine's own rules.
+    pub host_filter: bool,
+    /// Sites where the filter is off, so a broken page can be read.
+    pub host_off: Vec<String>,
     /// The first-run welcome has been completed.
     pub welcomed: bool,
     /// Tabs line up downwards on the left side.
@@ -128,6 +132,8 @@ impl Default for Settings {
             dns_own: String::new(),
             updates: true,
             kdbx: String::new(),
+            host_filter: false,
+            host_off: Vec::new(),
             welcomed: false,
             side_tabs: false,
             side_shut: false,

@@ -4,7 +4,7 @@ use crate::app::{key_to_cmd, post, Cmd, Ev, ExtEv};
 use crate::gfx::Image;
 use crate::keys;
 use crate::store::{host_of, is_ad_script, is_blocked, AD_SCRIPTS, BLOCKED};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::path::Path;
 use windows::Win32::System::Com::IStream;
@@ -29,6 +29,8 @@ thread_local! {
     static TR_CFG: std::cell::RefCell<(String, bool)> = const { std::cell::RefCell::new((String::new(), false)) };
     static DNS_ON: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     pub static BLOCK_COUNT: Cell<u64> = const { Cell::new(0) };
+    /// Sites where the host filter is off, so a page that breaks can still be read.
+    pub static HOST_OFF: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 pub fn set_translate_cfg(lang: &str, quick: bool) {
@@ -897,6 +899,11 @@ impl View {
                     watch(windows::core::w!("*"), what)?;
                 }
             }
+            if crate::filter::on() {
+                // The host filter answers every request itself, so the engine's own rule matching is out of the
+                // way; the measurement in `filter` says what that costs.
+                watch(windows::core::w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+            }
             let env = env.clone();
             let (names, frames) = (self.armed.clone(), self.frames.clone());
             web.add_WebResourceRequested(
@@ -924,6 +931,15 @@ impl View {
                     let url = read(|p| req.Uri(p));
                     let page = w.as_ref().map(|w| read(|p| w.Source(p))).unwrap_or_default();
                     let script = ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT;
+                    if crate::filter::on() && !HOST_OFF.borrow().iter().any(|s| crate::store::on_site(std::slice::from_ref(s), &page)) {
+                        let method = read(|p| req.Method(p));
+                        if crate::filter::blocked(&url, &page, kind_of(ctx), &method) {
+                            let r = env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?;
+                            a.SetResponse(&r)?;
+                            BLOCK_COUNT.set(BLOCK_COUNT.get() + 1);
+                            return Ok(());
+                        }
+                    }
                     if ADBLOCK.get()
                         && ctx != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
                         && (is_blocked(&url) || script && is_ad_script(&url, &page) || private && crate::blocker::is_ad_request(&url, &page))
@@ -1362,6 +1378,10 @@ impl View {
     }
     /// Load the ad blocker package into this profile, or switch it on or off. `fresh`: its files were replaced.
     pub fn use_blocker(&self, fresh: bool) {
+        // One blocker at a time: while the host filter is doing the work, the engine's own package is left off.
+        if crate::filter::on() {
+            return;
+        }
         let Some(dir) = crate::blocker::home() else { return };
         let Ok(p) = self.web.cast::<ICoreWebView2_13>().and_then(|w| unsafe { w.Profile() }).and_then(|p| p.cast::<ICoreWebView2Profile7>()) else {
             return;
@@ -1784,6 +1804,34 @@ if(yt){
 /// Removes the "turn off your ad blocker" layer that covers a page. Only a short layer that floats over the middle of
 /// the window and says so is touched, and only in the first half minute. Then the page can be scrolled and read again.
 const WALL_JS: &str = r#"(()=>{if(top!==self||!/^https?:$/.test(location.protocol))return;
+/// The filter engine's name for a request kind.
+fn kind_of(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
+    let is = |k| ctx == k;
+    if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) {
+        "document"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET) {
+        "stylesheet"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE) {
+        "image"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA) {
+        "media"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT) {
+        "font"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT) {
+        "script"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST) || is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH) {
+        "xmlhttprequest"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SUBDOCUMENT) {
+        "subdocument"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET) {
+        "websocket"
+    } else if is(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING) {
+        "ping"
+    } else {
+        "other"
+    }
+}
+
 const says=t=>t.length<900&&/ad[\s-]?block|pemblokir iklan/i.test(t)&&/disabl|turn(ed|ing)? off|allow|whitelist|enabled|detect|matikan|nonaktif|izinkan/i.test(t);
 let n=0,opened=false;
 const look=()=>{try{

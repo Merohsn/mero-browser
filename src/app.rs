@@ -780,6 +780,12 @@ impl App {
         set.burn_min = set.burn_min.clamp(1, 240);
         set.engine = set.engine.min(ENGINES.len() - 1);
         engine::ADBLOCK.set(set.adblock);
+        // The host filter needs its lists unpacked and its engine compiled; both happen off this thread.
+        crate::filter::set_on(set.host_filter);
+        if set.host_filter {
+            crate::filter::start(dir.clone());
+        }
+        engine::HOST_OFF.borrow_mut().extend(set.host_off.iter().cloned());
         let home = dir.clone();
         let blocker = Some(std::thread::spawn(move || crate::blocker::prepare(&home)));
         engine::STILL.set(set.no_autoplay);

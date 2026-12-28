@@ -5,6 +5,7 @@ mod app;
 mod blocker;
 mod crx;
 mod engine;
+mod filter;
 mod gfx;
 mod google;
 mod icon;

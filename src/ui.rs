@@ -247,13 +247,13 @@ pub(super) fn inset(r: &RECT, d: i32) -> RECT {
     RECT { left: r.left + d, top: r.top + d, right: r.right - d, bottom: r.bottom - d }
 }
 
-pub(super) const TOGGLES: usize = 19;
+pub(super) const TOGGLES: usize = 20;
 
 /// Every switch in the settings, in the order of the numbers used by `toggle_row`.
 pub(super) fn toggles(s: &Settings) -> [bool; TOGGLES] {
     [
         s.adblock, s.bookmark_bar, s.restore, s.live_wall, s.updates, s.side_tabs, s.ram_cache, s.drive_sync, s.bar_home, s.side_slim, s.compact, s.mark_icons,
-        s.no_autoplay, s.ask_dl, !s.no_gpu, s.web_dark, s.plain_icons, !s.no_notes, !s.no_complete,
+        s.no_autoplay, s.ask_dl, !s.no_gpu, s.web_dark, s.plain_icons, !s.no_notes, !s.no_complete, s.host_filter,
     ]
 }
 
@@ -1676,6 +1676,14 @@ impl App {
             PRIVACY => {
                 let n = engine::BLOCK_COUNT.get();
                 self.set_toggle(c, f, "Blokir iklan dan pelacak", &trf("{} permintaan diblokir sejak Mero Browser dibuka", &[&n]), 0);
+                let n = crate::filter::counts();
+                let per = format!("{:.2}", n.micros as f64 / n.checked.max(1) as f64 / 1000.0);
+                let sub = if self.set.host_filter {
+                    trf("{} permintaan diperiksa, {} diblokir, {} milidetik per permintaan", &[&n.checked, &n.blocked, &per])
+                } else {
+                    tr("Aturan uBlock Origin dijalankan oleh Mero Browser sendiri, bukan oleh mesin web").to_string()
+                };
+                self.set_toggle(c, f, "Penyaring di host", &sub, 19);
                 self.set_toggle(c, f, "Tahan video otomatis", "Video dan suara menunggu sampai kamu mengeklik halamannya", 12);
                 self.set_toggle(c, f, "Notifikasi Windows", "Pesan dari situs yang kamu izinkan, unduhan selesai, dan versi baru", 17);
                 self.set_button(c, f, "Riwayat", &trf("{} halaman tersimpan di komputer ini", &[&self.history.len()]), "Hapus riwayat", 0, false);
@@ -2239,6 +2247,15 @@ impl App {
                 0 => {
                     self.set.adblock = !self.set.adblock;
                     self.switch_blocker();
+                }
+                19 => {
+                    self.set.host_filter = !self.set.host_filter;
+                    crate::filter::set_on(self.set.host_filter);
+                    if self.set.host_filter {
+                        crate::filter::start(self.dir.clone());
+                    }
+                    // The engine registers the wide filter when a view is made, so the views are made again.
+                    self.restart_engine();
                 }
                 1 => self.set.bookmark_bar = !self.set.bookmark_bar,
                 2 => self.set.restore = !self.set.restore,

@@ -12,6 +12,7 @@ members = ["setup"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 keepass = { version = "0.7", features = ["save_kdbx4"] }
+adblock = "0.14"
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
