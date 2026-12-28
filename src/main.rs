@@ -9,6 +9,7 @@ mod gfx;
 mod google;
 mod icon;
 mod inspeksi;
+mod kpass;
 mod keys;
 mod lang;
 mod media;
