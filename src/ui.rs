@@ -16,10 +16,6 @@ pub(super) const MARK_NAME: u8 = 251;
 /// The password prompt for an encrypted vault file.
 /// The password prompt for an encrypted vault file. 250-255 are the name dialogs, 0-18 the settings rows.
 pub(super) const PASS_PHRASE: u8 = 200;
-/// Master password prompts for the KeePass vault: open one, make one, confirm the new one.
-pub(super) const KDBX_OPEN: u8 = 201;
-pub(super) const KDBX_NEW: u8 = 202;
-pub(super) const KDBX_NEW2: u8 = 203;
 /// This much of a folder shows in its menu; the rest is on the Bookmarks page.
 const FOLDER_SHOW: usize = 14;
 

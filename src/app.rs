@@ -110,6 +110,11 @@ pub enum ExtEv {
     Size(i32, i32),
 }
 
+/// Master password prompts for the KeePass vault: open one, make one, confirm the new one.
+pub const KDBX_OPEN: u8 = 201;
+pub const KDBX_NEW: u8 = 202;
+pub const KDBX_NEW2: u8 = 203;
+
 pub enum Ev {
     EnvReady(windows::core::Result<Env>),
     ViewReady(u64, windows::core::Result<ICoreWebView2Controller>),
@@ -2355,7 +2360,7 @@ impl App {
                     None => {
                         // The first password is kept only until the second one is typed, then dropped.
                         self.kdbx_first = Some(pass);
-                        self.open_ask_pass(crate::ui::KDBX_NEW2);
+                        self.open_ask_pass(KDBX_NEW2);
                         return;
                     }
                     Some(first) if first != pass => {
